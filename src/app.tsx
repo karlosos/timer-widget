@@ -1,9 +1,9 @@
-import { Example } from "./ui/example";
+import { Timer } from "./ui/timer";
 
 export function App() {
   return (
     <>
-      <Example text={"Example"} />
+      <Timer hours="01" minutes="23" seconds="43" />
     </>
   );
 }
