@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+
+export const useStopwatch = () => {
+  const [isPaused, setIsPaused] = useState(true);
+  const [timeWhenStarted, setTimeWhenStarted] = useState<Date>();
+  const [clock, setClock] = useState({
+    hours: "0",
+    minutes: "00",
+    seconds: "00",
+  });
+  const [timeElapsedTillPause, setTimeElapsedTillPause] = useState(0);
+
+  const toggleStopwatch = () => {
+    const now = new Date();
+
+    // Pause timer
+    if (!isPaused && timeWhenStarted) {
+      setIsPaused(true);
+      // I round down to the full seconds, because clock skipped some numbers when 
+      // user paused close to the end of the second
+      const timeElapsedFullSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000) * 1000
+      setTimeElapsedTillPause(timeElapsedFullSeconds);
+
+      return;
+    }
+
+    // Start (unpause) timer
+    if (isPaused) {
+      setIsPaused(false);
+      setTimeWhenStarted(now);
+      if (timeElapsedTillPause === 0) {
+        // Start fresh timer
+        setClock({ hours: "0", minutes: "00", seconds: "00" });
+      } else {
+        // Unpause timer
+        setTimeWhenStarted(new Date(now.getTime() - timeElapsedTillPause));
+      }
+    }
+  };
+
+  const resetTimer = () => {
+    setIsPaused(true);
+    setClock({ hours: "0", minutes: "00", seconds: "00" });
+    setTimeElapsedTillPause(0);
+  };
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = new Date();
+
+      if (isPaused) {
+        return;
+      }
+      if (timeWhenStarted === undefined) {
+        return;
+      }
+
+      const elapsedSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000);
+      const hours = String(Math.floor(elapsedSeconds / 3600));
+      const minutes = String(Math.floor((elapsedSeconds % 3600) / 60)).padStart(2, "0");
+      const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+
+      setClock({ hours, minutes, seconds });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [timeWhenStarted, isPaused]);
+
+  return { clock, toggleStopwatch, resetTimer };
+};
