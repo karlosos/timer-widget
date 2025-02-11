@@ -1,29 +1,46 @@
 import { useEffect, useState } from "react";
-
-// See: https://youtu.be/GA2LdsTmW1k?si=kJc8H5_ed6lHx4ky
+import { millisecondsToHMS } from "../utils/time";
 
 export const useCountdown = () => {
-  const [isPaused, setIsPaused] = useState(true);
-  const [startTime, setStartTime] = useState<Date>();
-  const [countdown, setCountdown] = useState({
+  const [endTime, setEndTime] = useState<Date>();
+  const [remainingTimeOnPause, setRemainingTimeOnPause] = useState(-1); // -1 means timer has not yet started, 0 means timer is paused
+  const isPaused = remainingTimeOnPause !== 0;
+  const [blink, setBlink] = useState(true); // Blinker indicator every 0.5 second
+
+  // State set by the user. This is the starting point of the countdown.
+  const [initialCountdown, setInitialCountdown] = useState({
     hours: 0,
     minutes: 0,
     seconds: 0,
   });
-  const clock = {
-    hours: countdown.hours.toString(),
-    minutes: countdown.minutes.toString().padStart(2, "0"),
-    seconds: countdown.seconds.toString().padStart(2, "0"),
+
+  const now = new Date();
+  const remainingTime = endTime ? endTime.getTime() - now.getTime() : 0;
+
+  // Updating clock display values
+  // 1. When countdown is not started yet we display values provided by the user
+  let clock = {
+    hours: initialCountdown.hours.toString(),
+    minutes: initialCountdown.minutes.toString().padStart(2, "0"),
+    seconds: initialCountdown.seconds.toString().padStart(2, "0"),
   };
-  const [blink, setBlink] = useState(true);
+  // 2. When coundown is running we display the remaining time
+  if (remainingTime > 0) {
+    clock = getFormattedTime(remainingTime);
+  }
+  // 3. When coundown is paused we display the remaining time
+  if (remainingTimeOnPause > 0) {
+    clock = getFormattedTime(remainingTimeOnPause);
+  }
 
   const changeTime = (time: { hours?: number; minutes?: number; seconds?: number }) => {
-    if (!isPaused) {
+    // If countdown is already started then user cannot change the time
+    if (endTime) {
       return;
     }
 
     const { hours = 0, minutes = 0, seconds = 0 } = time;
-    setCountdown((state) => {
+    setInitialCountdown((state) => {
       return {
         hours: state.hours + hours,
         minutes: state.minutes + minutes,
@@ -33,65 +50,73 @@ export const useCountdown = () => {
   };
 
   const toggleCountdown = () => {
-    const now = new Date();
-
     // For countdown we do nothing when the initial values are 0
-    // See stopwatch for this implementation
-    if (countdown.hours === 0 && countdown.minutes === 0 && countdown.seconds === 0) {
+    // See stopwatch for this functionality
+    if (initialCountdown.hours === 0 && initialCountdown.minutes === 0 && initialCountdown.seconds === 0) {
       return;
     }
 
+    const now = new Date();
+
     // Pause timer
-    if (!isPaused && startTime) {
-      setIsPaused(true);
+    if (!isPaused && endTime) {
+      setRemainingTimeOnPause(endTime.getTime() - now.getTime());
       return;
     }
 
     // Start (unpause) timer
     if (isPaused) {
-      setIsPaused(false);
-      setStartTime(now);
+      // Unpause
+      if (remainingTimeOnPause > 0) {
+        setEndTime(new Date(now.getTime() + remainingTimeOnPause));
+      }
+      // Start new timer
+      else {
+        const remainingTimeFromInitial =
+          initialCountdown.hours * 3600 + initialCountdown.minutes * 60 + initialCountdown.seconds;
+        setEndTime(new Date(now.getTime() + remainingTimeFromInitial * 1000));
+      }
+      setRemainingTimeOnPause(0);
     }
   };
 
-  // This is not needed here
   const resetTimer = () => {
-    setIsPaused(true);
-    setCountdown({ hours: 0, minutes: 0, seconds: 0 });
+    setRemainingTimeOnPause(-1);
+    setEndTime(undefined);
+    setInitialCountdown({ hours: 0, minutes: 0, seconds: 0 });
+    setBlink(true);
   };
 
   useEffect(() => {
+    if (isPaused) {
+      return;
+    }
+
+    if (!endTime) {
+      return;
+    }
+
     const interval = setInterval(() => {
+      // Set blink to true every half second
       const now = new Date();
-
-      if (isPaused) {
-        return;
-      }
-      if (startTime === undefined) {
-        return;
-      }
-
-      // TODO: we should store this is state. Then it would be synchronized with other things
-      const countdownUntil =
-        startTime.getTime() + (countdown.hours * 3600 + countdown.minutes * 60 + countdown.seconds) * 1000;
-
-      const remainingSeconds = Math.ceil((countdownUntil - now.getTime()) / 1000);
-      const hours = Math.floor(remainingSeconds / 3600);
-      const minutes = Math.floor((remainingSeconds % 3600) / 60);
-      const seconds = remainingSeconds % 60;
-      setCountdown({ hours, minutes, seconds });
-
-      // if less than 0.5 second then blink on
-      // if more than 0.5 second then blink off
-      if ((countdownUntil - now.getTime()) % 1000 < 500) {
+      if ((endTime.getTime() - now.getTime()) % 1000 < 500) {
         setBlink(true);
       } else {
         setBlink(false);
       }
-    }, 10);
+    }, 50);
 
     return () => clearInterval(interval);
-  }, [startTime, isPaused]);
+  }, [endTime, isPaused]);
 
   return { clock, toggleCountdown, resetTimer, changeTime, blink };
+};
+
+const getFormattedTime = (timeMs: number) => {
+  const { hours, minutes, seconds } = millisecondsToHMS(timeMs);
+  return {
+    hours: hours.toString(),
+    minutes: minutes.toString().padStart(2, "0"),
+    seconds: seconds.toString().padStart(2, "0"),
+  };
 };
