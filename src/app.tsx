@@ -9,7 +9,7 @@ export function App() {
   const { clock, toggleCountdown: toggleStopwatch, resetTimer, changeTime, blink } = useCountdown();
 
   return (
-    <div className="scale-50 relative">
+    <div className="scale-100 relative">
       <Timer
         hours={clock.hours}
         minutes={clock.minutes}
@@ -18,8 +18,8 @@ export function App() {
         onResetClicked={resetTimer}
         on5mClicked={() => changeTime({ minutes: 5 })}
       />
-      <div className="absolute top-38 left-100">
-        {blink ? "❌" : "✅"}
+      <div className="absolute top-39 left-101 text-xs">
+        {blink ? "▼" : " "}
       </div>
     </div>
   );

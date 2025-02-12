@@ -20,7 +20,7 @@ export const useCountdown = () => {
   // Updating clock display values
   // 1. When countdown is not started yet we display values provided by the user
   let clock = {
-    hours: initialCountdown.hours.toString(),
+    hours: initialCountdown.hours.toString().padStart(2, "0"),
     minutes: initialCountdown.minutes.toString().padStart(2, "0"),
     seconds: initialCountdown.seconds.toString().padStart(2, "0"),
   };
@@ -34,11 +34,18 @@ export const useCountdown = () => {
   }
 
   const changeTime = (time: { hours?: number; minutes?: number; seconds?: number }) => {
-    // If countdown is already started then user cannot change the time
-    if (endTime) {
+    if (!isPaused) {
       return;
     }
 
+    // Adjust countdown when countdown was already started
+    if (endTime) {
+      const additionalTimeFromChange = (time.hours || 0) * 3600 + (time.minutes || 0) * 60 + (time.seconds || 0);
+      setRemainingTimeOnPause(remainingTimeOnPause + additionalTimeFromChange * 1000);
+      return;
+    }
+
+    // Adjust initial countdown when countdown was not yet started
     const { hours = 0, minutes = 0, seconds = 0 } = time;
     setInitialCountdown((state) => {
       return {
@@ -61,6 +68,7 @@ export const useCountdown = () => {
     // Pause timer
     if (!isPaused && endTime) {
       setRemainingTimeOnPause(endTime.getTime() - now.getTime());
+      setBlink(true);
       return;
     }
 
@@ -100,9 +108,9 @@ export const useCountdown = () => {
       // Set blink to true every half second
       const now = new Date();
       if ((endTime.getTime() - now.getTime()) % 1000 < 500) {
-        setBlink(true);
-      } else {
         setBlink(false);
+      } else {
+        setBlink(true);
       }
     }, 50);
 
@@ -115,7 +123,7 @@ export const useCountdown = () => {
 const getFormattedTime = (timeMs: number) => {
   const { hours, minutes, seconds } = millisecondsToHMS(timeMs);
   return {
-    hours: hours.toString(),
+    hours: hours.toString().padStart(2, "0"),
     minutes: minutes.toString().padStart(2, "0"),
     seconds: seconds.toString().padStart(2, "0"),
   };
