@@ -1,6 +1,6 @@
 import { Timer } from "./ui/timer";
-// import { useStopwatch } from "./hooks/useStopwatch";
-// import { useClockValues } from "./hooks/useClock";
+import { useStopwatch } from "./hooks/useStopwatch";
+import { useClockValues } from "./hooks/useClock";
 import { useCountdown } from "./hooks/useCountdown";
 
 export function App() {

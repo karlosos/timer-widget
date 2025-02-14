@@ -18,5 +18,8 @@ export const Primary: Story = {
     hours: "01",
     minutes: "59",
     seconds: "49",
+    on5mClicked: () => undefined,
+    onResetClicked: () => undefined,
+    onStartClicked: () => undefined,
   },
 };
