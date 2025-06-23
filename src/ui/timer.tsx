@@ -1,3 +1,5 @@
+import { TimerButton } from "./timer-button";
+
 export const Timer = ({
   hours,
   minutes,
@@ -29,38 +31,15 @@ export const Timer = ({
       {/* Buttons */}
       <div className="mt-[43px] space-y-[26px]">
         <div className="flex justify-between">
-          <div className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-2xl text-neutral-700">
-            1 H
-          </div>
-          <div
-            className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-2xl text-neutral-700"
-            onClick={on5mClicked}
-          >
-            5 M
-          </div>
-          <div className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-2xl text-neutral-700">
-            1 M
-          </div>
-          <div className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-2xl text-neutral-700">
-            5 S
-          </div>
+          <TimerButton label="1 H" />
+          <TimerButton label="5 M" onClick={on5mClicked} />
+          <TimerButton label="1 M" />
+          <TimerButton label="5 S" />
         </div>
         <div className="flex justify-between">
-          <div className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-xl text-neutral-700">
-            CUSTOM
-          </div>
-          <div
-            className="h-[93px] w-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-xl text-neutral-700"
-            onClick={onResetClicked}
-          >
-            RESET
-          </div>
-          <div
-            className="h-[93px] w-[211px] bg-[#F15918] rounded-full flex items-center justify-center text-2xl text-neutral-50 hover:bg-[#F15918]/90 hover:cursor-pointer select-none"
-            onClick={onStartClicked}
-          >
-            ST/SP
-          </div>
+          <TimerButton label="CUSTOM" className="text-xl" />
+          <TimerButton label="RESET" onClick={onResetClicked} className="text-xl" />
+          <TimerButton label="ST/SP" onClick={onStartClicked} wide />
         </div>
       </div>
     </div>
