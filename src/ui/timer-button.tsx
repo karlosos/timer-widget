@@ -1,3 +1,6 @@
+import clsx from "clsx";
+import styles from "./timer-button.module.css";
+
 type TimerButtonProps = {
   label: string;
   onClick?: () => void;
@@ -5,24 +8,12 @@ type TimerButtonProps = {
   wide?: boolean;
 };
 
-export const TimerButton = ({
-  label,
-  onClick,
-  className = "",
-  wide = false,
-}: TimerButtonProps) => {
-  const widthClass = wide ? "w-[211px]" : "w-[93px]";
-  const baseClass =
-    "h-[93px] bg-[#C3C3C3] rounded-full flex items-center justify-center text-neutral-700 hover:cursor-pointer select-none";
-
-  const sizeClass = wide ? "text-2xl text-neutral-50 bg-[#F15918] hover:bg-[#F15918]/90" : "text-2xl";
-
+export const TimerButton = ({ label, onClick, wide = false }: TimerButtonProps) => {
   return (
-    <div
-      className={`${baseClass} ${widthClass} ${sizeClass} ${className}`}
-      onClick={onClick}
-    >
-      {label}
-    </div>
+    <button className={styles.pushable} onClick={onClick}>
+      <span className={styles.shadow}></span>
+      <span className={clsx(styles.edge, wide && styles.edgeWide)}></span>
+      <span className={clsx(styles.front, wide && styles.frontWide)}>{label}</span>
+    </button>
   );
 };
