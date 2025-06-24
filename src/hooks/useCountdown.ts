@@ -49,9 +49,9 @@ export const useCountdown = () => {
     const { hours = 0, minutes = 0, seconds = 0 } = time;
     setInitialCountdown((state) => {
       return {
-        hours: state.hours + hours,
-        minutes: state.minutes + minutes,
-        seconds: state.seconds + seconds,
+        hours: (state.hours + hours) % 100,
+        minutes: (state.minutes + minutes) % 60,
+        seconds: (state.seconds + seconds) % 60,
       };
     });
   };
