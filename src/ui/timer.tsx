@@ -20,22 +20,12 @@ export const Timer = ({
       {/* Timer display */}
       <div className="relative w-[449px] h-[246px] rounded-[62px] bg-[#94AD80] shadow-[inset_0_4px_10px_rgba(100,120,80,0.7)] flex items-center justify-center">
         {/* Background LCD */}
-        <div className="absolute flex items-baseline font-dseg7-classic font-bold z-10 text-black/10">
-          {/* Big time */}
-          <div className="text-8xl w-[154px] text-right">88</div>
-          <div className=" text-8xl self-stretch flex items-center -ml-1 -mr-1">:</div>
-          <div className="text-8xl w-[154px]">88</div>
-          {/* Small time */}
-          <div className="text-3xl">88</div>
+        <div className="absolute flex items-baseline font-dseg7-classic font z-10 text-black/5">
+          <Lcd hours={"88"} minutes={"88"} seconds={"88"} />
         </div>
         {/* Foreground LCD */}
-        <div className="flex items-baseline font-dseg7-classic font-bold z-50">
-          {/* Big time */}
-          <div className="text-8xl w-[154px] text-right">{hours}</div>
-          <div className=" text-8xl self-stretch flex items-center -ml-1 -mr-1">:</div>
-          <div className="text-8xl w-[154px]">{minutes}</div>
-          {/* Small time */}
-          <div className="text-3xl">{seconds}</div>
+        <div className="flex items-baseline font-dseg7-classic z-50 font-bold">
+          <Lcd hours={hours} minutes={minutes} seconds={seconds} />
         </div>
       </div>
       {/* Buttons */}
@@ -53,5 +43,25 @@ export const Timer = ({
         </div>
       </div>
     </div>
+  );
+};
+
+const Lcd = ({ hours, minutes, seconds }: { hours: string; minutes: string; seconds: string }) => {
+  return (
+    <>
+      <div className="text-8xl">{hours}</div>
+      <div className=" text-3xl self-stretch flex items-center -ml-1 -mr-1">:</div>
+      <div className="text-8xl">{minutes}</div>
+      <div className="text-5xl">{seconds}</div>
+    </>
+  );
+};
+
+export const Blinker = ({ isOn }: { isOn: boolean }) => {
+  return (
+    <>
+      <div className="absolute top-35 left-100 text-xs z-10 opacity-5">{"▼"}</div>
+      <div className="absolute top-35 left-100 text-xs z-20">{isOn ? "▼" : " "}</div>
+    </>
   );
 };

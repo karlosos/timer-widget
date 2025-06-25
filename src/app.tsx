@@ -1,4 +1,4 @@
-import { Timer } from "./ui/timer";
+import { Blinker, Timer } from "./ui/timer";
 import { useStopwatch } from "./hooks/useStopwatch";
 import { useClockValues } from "./hooks/useClock";
 import { useCountdown } from "./hooks/useCountdown";
@@ -18,9 +18,7 @@ export function App() {
         onResetClicked={resetTimer}
         on5mClicked={() => changeTime({ minutes: 5 })}
       />
-      <div className="absolute top-39 left-101 text-xs">
-        {blink ? "▼" : " "}
-      </div>
+      <Blinker isOn={blink} />
     </div>
   );
 }
