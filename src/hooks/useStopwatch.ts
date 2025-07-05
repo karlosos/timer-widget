@@ -4,7 +4,7 @@ export const useStopwatch = () => {
   const [isPaused, setIsPaused] = useState(true);
   const [timeWhenStarted, setTimeWhenStarted] = useState<Date>();
   const [clock, setClock] = useState({
-    hours: "0",
+    hours: "!0",
     minutes: "00",
     seconds: "00",
   });
@@ -30,7 +30,7 @@ export const useStopwatch = () => {
       setTimeWhenStarted(now);
       if (timeElapsedTillPause === 0) {
         // Start fresh timer
-        setClock({ hours: "0", minutes: "00", seconds: "00" });
+        setClock({ hours: "!0", minutes: "00", seconds: "00" });
       } else {
         // Unpause timer
         setTimeWhenStarted(new Date(now.getTime() - timeElapsedTillPause));
@@ -40,7 +40,7 @@ export const useStopwatch = () => {
 
   const resetTimer = () => {
     setIsPaused(true);
-    setClock({ hours: "0", minutes: "00", seconds: "00" });
+    setClock({ hours: "!0", minutes: "00", seconds: "00" });
     setTimeElapsedTillPause(0);
   };
 
@@ -56,7 +56,7 @@ export const useStopwatch = () => {
       }
 
       const elapsedSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000);
-      const hours = String(Math.floor(elapsedSeconds / 3600));
+      const hours = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "!");
       const minutes = String(Math.floor((elapsedSeconds % 3600) / 60)).padStart(2, "0");
       const seconds = String(elapsedSeconds % 60).padStart(2, "0");
 

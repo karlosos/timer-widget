@@ -2,21 +2,93 @@ import { Blinker, Timer } from "./ui/timer";
 import { useStopwatch } from "./hooks/useStopwatch";
 import { useClockValues } from "./hooks/useClock";
 import { useCountdown } from "./hooks/useCountdown";
+import { useState } from "react";
+
+type Modes = "stopwatch" | "countdown" | "clock";
 
 export function App() {
-  // const { clock, toggleStopwatch, resetTimer} = useStopwatch();
-  // const { clock } = useClockValues();
-  const { clock, toggleCountdown: toggleStopwatch, resetTimer, changeTime, blink } = useCountdown();
+  const [mode, setMode] = useState<Modes>("clock");
+
+  const { clock: stopwatchClock, toggleStopwatch, resetTimer: resetStopwatch } = useStopwatch();
+  const { clock: clockClock } = useClockValues();
+  const { clock: countdownClock, toggleCountdown, resetTimer: resetCountdown, changeTime, blink } = useCountdown();
+
+  let clock = clockClock;
+  if (mode === "countdown") {
+    clock = countdownClock;
+  }
+  if (mode === "stopwatch") {
+    clock = stopwatchClock;
+  }
+
+  const handleReset = () => {
+    if (mode === "countdown") {
+      resetCountdown();
+      setMode("stopwatch");
+    }
+    if (mode === "stopwatch") {
+      resetStopwatch();
+    }
+  };
+
+  const handleStartStop = () => {
+    if (mode === "countdown") {
+      if (clock.hours == "00" && clock.minutes == "00" && clock.seconds == "00") {
+        setMode("stopwatch");
+        toggleStopwatch();
+      } else {
+        toggleCountdown();
+      }
+    }
+    if (mode === "stopwatch") {
+      toggleStopwatch();
+    }
+  };
+
+  const handleChangeTime = ({
+    hours = 0,
+    minutes = 0,
+    seconds = 0,
+  }: {
+    hours?: number;
+    minutes?: number;
+    seconds?: number;
+  }) => {
+    if (mode === "countdown") {
+      changeTime({ hours, minutes, seconds });
+    }
+
+    if (mode === "stopwatch") {
+      if (clock.hours == "!0" && clock.minutes == "00" && clock.seconds == "00") {
+        setMode("countdown");
+        changeTime({ hours, minutes, seconds });
+      }
+    }
+  };
 
   return (
-    <div className="scale-100 relative">
+    <div className="scale-50 relative">
       <Timer
         hours={clock.hours}
         minutes={clock.minutes}
         seconds={clock.seconds}
-        onStartClicked={toggleStopwatch}
-        onResetClicked={resetTimer}
-        on5mClicked={() => changeTime({ minutes: 5 })}
+        onStartClicked={handleStartStop}
+        onResetClicked={handleReset}
+        onCustomClicked={() => {
+          if (mode === "clock") {
+            setMode("countdown");
+          }
+          if (mode === "stopwatch") {
+            setMode("clock");
+          }
+          if (mode === "countdown") {
+            setMode("clock");
+          }
+        }}
+        on1hClicked={() => handleChangeTime({ hours: 1 })}
+        on5mClicked={() => handleChangeTime({ minutes: 5 })}
+        on1mClicked={() => handleChangeTime({ minutes: 1 })}
+        on5sClicked={() => handleChangeTime({ seconds: 5 })}
       />
       <Blinker isOn={blink} />
     </div>

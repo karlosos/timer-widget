@@ -14,10 +14,22 @@
 
 ## TODO:
 
-- [x] Always display (blinking indication) when countdown are paused so the user knows if we are counting up or down.
+- [ ] Add shadows to LCD display
+- [x] Connect other buttons like "1H", "5M", "1M", "5S" to the timer
+- [ ] Add "!" to `useCountdown` padding
+- [ ] When countdown finished then it should display "00:00:00".
+- [ ] Electron app with transparent window
 - [ ] Debug why sometimes timer starts quickly to 00:04:59 and sometimes after some time
 - [ ] Test countdown hook
   - blinking indicator (every half second, true on pause)
 - [ ] Adjust stopwatch hooks
 - [ ] Test stopwatch hooks
 - [ ] Proper handling of the countdown reaching 00:00:00
+
+- [ ] Configure circles (sessions) ● ● ● ◌ ◌ like I do in my bujo
+- [ ] Display stats on the bottom (average session)
+
+## Done:
+
+- [x] Always display (blinking indication) when countdown are paused so the user knows if we are counting up or down.
+- [x] Add button stories

@@ -20,7 +20,7 @@ export const useCountdown = () => {
   // Updating clock display values
   // 1. When countdown is not started yet we display values provided by the user
   let clock = {
-    hours: initialCountdown.hours.toString().padStart(2, "0"),
+    hours: initialCountdown.hours.toString().padStart(2, "!"),
     minutes: initialCountdown.minutes.toString().padStart(2, "0"),
     seconds: initialCountdown.seconds.toString().padStart(2, "0"),
   };
@@ -123,7 +123,7 @@ export const useCountdown = () => {
 const getFormattedTime = (timeMs: number) => {
   const { hours, minutes, seconds } = millisecondsToHMS(timeMs);
   return {
-    hours: hours.toString().padStart(2, "0"),
+    hours: hours.toString().padStart(2, "!"),
     minutes: minutes.toString().padStart(2, "0"),
     seconds: seconds.toString().padStart(2, "0"),
   };
