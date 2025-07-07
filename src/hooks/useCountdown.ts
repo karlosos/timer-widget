@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { millisecondsToHMS } from "../utils/time";
 
-export const useCountdown = () => {
+type Props = {
+  onCountdownFinished: () => void;
+}
+
+export const useCountdown = ({onCountdownFinished}: Props) => {
   const [endTime, setEndTime] = useState<Date>();
   const [remainingTimeOnPause, setRemainingTimeOnPause] = useState(-1); // -1 means timer has not yet started, 0 means timer is paused
   const isPaused = remainingTimeOnPause !== 0;
@@ -111,6 +115,14 @@ export const useCountdown = () => {
         setBlink(false);
       } else {
         setBlink(true);
+      }
+
+      // Timer has ended
+      if (endTime.getTime() <= now.getTime()) {
+        setRemainingTimeOnPause(-1);
+        setEndTime(undefined);
+        setInitialCountdown({ hours: 0, minutes: 0, seconds: 0 });
+        onCountdownFinished();
       }
     }, 50);
 
