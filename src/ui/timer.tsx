@@ -10,6 +10,7 @@ export const Timer = ({
   on5sClicked,
   onCustomClicked,
   onStartClicked,
+  onStartLongClicked,
   onResetClicked,
 }: {
   hours: string;
@@ -22,6 +23,7 @@ export const Timer = ({
   onCustomClicked: () => void;
   onResetClicked: () => void;
   onStartClicked: () => void;
+  onStartLongClicked: () => void;
 }) => {
   return (
     <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] shadow-2xl p-[36px]">
@@ -45,9 +47,9 @@ export const Timer = ({
           <TimerButton label="5 S" onClick={on5sClicked} />
         </div>
         <div className="flex justify-between">
-          <TimerButton label="CUSTOM" className="text-xl" onClick={onCustomClicked}/>
+          <TimerButton label="CUSTOM" className="text-xl" onClick={onCustomClicked} />
           <TimerButton label="RESET" onClick={onResetClicked} className="text-xl" />
-          <TimerButton label="ST/SP" onClick={onStartClicked} wide />
+          <TimerButton label="ST/SP" onClick={onStartClicked} onLongClick={onStartLongClicked} wide />
         </div>
       </div>
     </div>

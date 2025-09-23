@@ -31,5 +31,6 @@
 
 ## Done:
 
+- [x] Switch to "stopwatch" on long "ST/SP" hold (2 second hold)
 - [x] Always display (blinking indication) when countdown are paused so the user knows if we are counting up or down.
 - [x] Add button stories

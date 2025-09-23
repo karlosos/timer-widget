@@ -10,7 +10,9 @@ import useSound from "use-sound";
 type Modes = "stopwatch" | "countdown" | "clock";
 
 export function App() {
-  const [mode, setMode] = useState<Modes>("clock");
+  const [debugLogs, setDebugLogs] = useState<string[]>([]);
+
+  const [mode, setMode] = useState<Modes>("stopwatch");
   const [playBeep] = useSound(beepSfx);
 
   // TODO: consider moving playBeep to useCountdown hook
@@ -86,30 +88,51 @@ export function App() {
   };
 
   return (
-    <div className="scale-50 relative">
-      <Timer
-        hours={clock.hours}
-        minutes={clock.minutes}
-        seconds={clock.seconds}
-        onStartClicked={handleStartStop}
-        onResetClicked={handleReset}
-        onCustomClicked={() => {
-          if (mode === "clock") {
-            setMode("countdown");
-          }
-          if (mode === "stopwatch") {
-            setMode("clock");
-          }
-          if (mode === "countdown") {
-            setMode("clock");
-          }
-        }}
-        on1hClicked={() => handleChangeTime({ hours: 1 })}
-        on5mClicked={() => handleChangeTime({ minutes: 5 })}
-        on1mClicked={() => handleChangeTime({ minutes: 1 })}
-        on5sClicked={() => handleChangeTime({ seconds: 5 })}
-      />
-      <Blinker isOn={blink} />
+    <div>
+      <div className="scale-50 relative">
+        <Timer
+          hours={clock.hours}
+          minutes={clock.minutes}
+          seconds={clock.seconds}
+          onStartClicked={handleStartStop}
+          onResetClicked={handleReset}
+          onCustomClicked={() => {
+            if (mode === "clock") {
+              setMode("countdown");
+            }
+            if (mode === "stopwatch") {
+              setMode("clock");
+            }
+            if (mode === "countdown") {
+              setMode("clock");
+            }
+          }}
+          on1hClicked={() => handleChangeTime({ hours: 1 })}
+          on5mClicked={() => handleChangeTime({ minutes: 5 })}
+          on1mClicked={() => handleChangeTime({ minutes: 1 })}
+          on5sClicked={() => handleChangeTime({ seconds: 5 })}
+          onStartLongClicked={() => {
+            // TODO: remove debugLogs
+            setDebugLogs((prev) => [...prev, `Long clicked at: ${new Date().toUTCString()}`]);
+            setMode((prev) => (prev === "clock" ? "stopwatch" : "clock"));
+          }}
+        />
+        <Blinker isOn={blink} />
+      </div>
+
+      {/* Debugging console */}
+      <div className="font-mono w-[500px] absolute top-[150px] left-[620px] border border-gray-800">
+        <div className="bg-gray-800 text-white px-2">debugging console</div>
+        <div className="p-2 overflow-y-scroll h-[300px]">
+          <p>mode={mode}</p>
+          <p>isOn={blink ? "true" : "false"}</p>
+          <p>
+            {debugLogs.map((line) => (
+              <p>{line}</p>
+            ))}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
