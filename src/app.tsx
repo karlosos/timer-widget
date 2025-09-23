@@ -24,14 +24,19 @@ export function App() {
     playBeep();
   };
 
-  const { clock: stopwatchClock, toggleStopwatch, resetTimer: resetStopwatch } = useStopwatch();
+  const {
+    clock: stopwatchClock,
+    toggleStopwatch,
+    resetTimer: resetStopwatch,
+    blink: blinkerStopwatch,
+  } = useStopwatch();
   const { clock: clockClock } = useClockValues();
   const {
     clock: countdownClock,
     toggleCountdown,
     resetTimer: resetCountdown,
     changeTime,
-    blink,
+    blink: blinkerCountdown,
   } = useCountdown({ onCountdownFinished: handleCountdownFinished });
 
   let clock = clockClock;
@@ -117,7 +122,10 @@ export function App() {
             setMode((prev) => (prev === "clock" ? "stopwatch" : "clock"));
           }}
         />
-        <Blinker isOn={blink} />
+        <Blinker
+          isOn={mode === "clock" ? false : mode === "countdown" ? blinkerCountdown : blinkerStopwatch}
+          isUp={mode === "stopwatch"}
+        />
       </div>
 
       {/* Debugging console */}
@@ -125,7 +133,8 @@ export function App() {
         <div className="bg-gray-800 text-white px-2">debugging console</div>
         <div className="p-2 overflow-y-scroll h-[300px]">
           <p>mode={mode}</p>
-          <p>isOn={blink ? "true" : "false"}</p>
+          <p>blinkerCountdown={blinkerCountdown ? "true" : "false"}</p>
+          <p>blinkerStopwatch={blinkerStopwatch ? "true" : "false"}</p>
           <p>
             {debugLogs.map((line) => (
               <p>{line}</p>

@@ -15,7 +15,6 @@
 ## TODO:
 
 - [ ] Add shadows to LCD display
-- [x] Connect other buttons like "1H", "5M", "1M", "5S" to the timer
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
 - [ ] Electron app with transparent window
@@ -31,6 +30,8 @@
 
 ## Done:
 
+- [ ] Upward blinker arrow when stopwatch
+- [x] Connect other buttons like "1H", "5M", "1M", "5S" to the timer
 - [x] Switch to "stopwatch" on long "ST/SP" hold (2 second hold)
 - [x] Always display (blinking indication) when countdown are paused so the user knows if we are counting up or down.
 - [x] Add button stories

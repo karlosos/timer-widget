@@ -9,6 +9,7 @@ export const useStopwatch = () => {
     seconds: "00",
   });
   const [timeElapsedTillPause, setTimeElapsedTillPause] = useState(0);
+  const [blink, setBlink] = useState(true); // Blinker indicator every 0.5 second
 
   const toggleStopwatch = () => {
     const now = new Date();
@@ -16,10 +17,11 @@ export const useStopwatch = () => {
     // Pause timer
     if (!isPaused && timeWhenStarted) {
       setIsPaused(true);
-      // I round down to the full seconds, because clock skipped some numbers when 
+      // I round down to the full seconds, because clock skipped some numbers when
       // user paused close to the end of the second
-      const timeElapsedFullSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000) * 1000
+      const timeElapsedFullSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000) * 1000;
       setTimeElapsedTillPause(timeElapsedFullSeconds);
+      setBlink(true);
 
       return;
     }
@@ -61,10 +63,17 @@ export const useStopwatch = () => {
       const seconds = String(elapsedSeconds % 60).padStart(2, "0");
 
       setClock({ hours, minutes, seconds });
-    }, 1000);
+
+      // Blinker animation
+      if ((now.getTime() - timeWhenStarted.getTime()) % 1000 < 500) {
+        setBlink(false);
+      } else {
+        setBlink(true);
+      }
+    }, 50);
 
     return () => clearInterval(interval);
   }, [timeWhenStarted, isPaused]);
 
-  return { clock, toggleStopwatch, resetTimer };
+  return { clock, toggleStopwatch, resetTimer, blink };
 };

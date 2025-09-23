@@ -67,11 +67,13 @@ const Lcd = ({ hours, minutes, seconds }: { hours: string; minutes: string; seco
   );
 };
 
-export const Blinker = ({ isOn }: { isOn: boolean }) => {
+export const Blinker = ({ isOn, isUp }: { isOn: boolean; isUp: boolean }) => {
+  const arrow = isUp ? "▲" : "▼";
+
   return (
     <>
-      <div className="absolute top-35 left-100 text-xs z-10 opacity-5">{"▼"}</div>
-      <div className="absolute top-35 left-100 text-xs z-20">{isOn ? "▼" : " "}</div>
+      <div className="absolute top-35 left-100 text-xs z-10 opacity-5">{arrow}</div>
+      <div className="absolute top-35 left-100 text-xs z-20">{isOn ? arrow : " "}</div>
     </>
   );
 };
