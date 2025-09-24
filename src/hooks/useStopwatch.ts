@@ -65,7 +65,7 @@ export const useStopwatch = () => {
       setClock({ hours, minutes, seconds });
 
       // Blinker animation
-      if ((now.getTime() - timeWhenStarted.getTime()) % 1000 < 500) {
+      if ((now.getTime() - timeWhenStarted.getTime()) % 1000 > 500) {
         setBlink(false);
       } else {
         setBlink(true);

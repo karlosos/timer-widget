@@ -43,7 +43,7 @@ export const TimerButton = ({ label, onClick, onLongClick, wide = false }: Timer
 
 /**
  * Handles short and long clicks for a button.
- * Long click needs 2 seconds of holding the button without releasing it.
+ * Long click needs 1 second of holding the button without releasing it.
  * Short click is an regular click. Mouse down and then mouse release.
  */
 const useShortAndLongButtonHandlers = ({
@@ -53,7 +53,7 @@ const useShortAndLongButtonHandlers = ({
   onClick?: () => void;
   onLongClick?: () => void;
 }) => {
-  const LONG_CLICK_DURATION = 2000;
+  const LONG_CLICK_DURATION = 1000;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggered = useRef(false);
 
