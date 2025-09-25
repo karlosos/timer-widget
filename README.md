@@ -30,7 +30,8 @@
 
 ## Done:
 
-- [ ] Upward blinker arrow when stopwatch
+- [x] Countdown not working when switched to clock and back again
+- [x] Upward blinker arrow when stopwatch
 - [x] Connect other buttons like "1H", "5M", "1M", "5S" to the timer
 - [x] Switch to "stopwatch" on long "ST/SP" hold (2 second hold)
 - [x] Always display (blinking indication) when countdown are paused so the user knows if we are counting up or down.

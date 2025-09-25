@@ -8,7 +8,7 @@ export const useClockValues = () => {
   });
 
   useEffect(() => {
-    setInterval(() => {
+    const interval = setInterval(() => {
       const date = new Date();
       setClock({
         hours: date.getHours().toString().padStart(2, "!"),
@@ -16,6 +16,8 @@ export const useClockValues = () => {
         seconds: date.getSeconds().toString().padStart(2, "0"),
       });
     }, 1000);
+
+    return () => clearInterval(interval);
   }, []);
 
   return { clock };

@@ -38,6 +38,8 @@ export function App() {
     changeTime,
     blink: blinkerCountdown,
   } = useCountdown({ onCountdownFinished: handleCountdownFinished });
+  const isCountdownEmpty =
+    countdownClock.hours === "!0" && countdownClock.minutes === "00" && countdownClock.seconds === "00";
 
   let clock = clockClock;
   if (mode === "countdown") {
@@ -119,7 +121,7 @@ export function App() {
           onStartLongClicked={() => {
             // TODO: remove debugLogs
             setDebugLogs((prev) => [...prev, `Long clicked at: ${new Date().toUTCString()}`]);
-            setMode((prev) => (prev === "clock" ? "stopwatch" : "clock"));
+            setMode((prev) => (prev === "clock" ? (isCountdownEmpty ? "stopwatch" : "countdown") : "clock"));
           }}
         />
         <Blinker
@@ -132,6 +134,7 @@ export function App() {
       <div className="font-mono w-[500px] absolute top-[150px] left-[620px] border border-gray-800">
         <div className="bg-gray-800 text-white px-2">debugging console</div>
         <div className="p-2 overflow-y-scroll h-[300px]">
+          <p>clock={JSON.stringify(clock)}</p>
           <p>mode={mode}</p>
           <p>blinkerCountdown={blinkerCountdown ? "true" : "false"}</p>
           <p>blinkerStopwatch={blinkerStopwatch ? "true" : "false"}</p>

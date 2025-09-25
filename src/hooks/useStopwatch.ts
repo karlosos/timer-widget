@@ -47,15 +47,16 @@ export const useStopwatch = () => {
   };
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date();
+    if (isPaused) {
+      return;
+    }
+    if (timeWhenStarted === undefined) {
+      return;
+    }
 
-      if (isPaused) {
-        return;
-      }
-      if (timeWhenStarted === undefined) {
-        return;
-      }
+    const interval = setInterval(() => {
+      console.log(">> stopwatch interval");
+      const now = new Date();
 
       const elapsedSeconds = Math.floor((now.getTime() - timeWhenStarted.getTime()) / 1000);
       const hours = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "!");

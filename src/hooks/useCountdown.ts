@@ -3,9 +3,9 @@ import { millisecondsToHMS } from "../utils/time";
 
 type Props = {
   onCountdownFinished: () => void;
-}
+};
 
-export const useCountdown = ({onCountdownFinished}: Props) => {
+export const useCountdown = ({ onCountdownFinished }: Props) => {
   const [endTime, setEndTime] = useState<Date>();
   const [remainingTimeOnPause, setRemainingTimeOnPause] = useState(-1); // -1 means timer has not yet started, 0 means timer is paused
   const isPaused = remainingTimeOnPause !== 0;
@@ -109,6 +109,7 @@ export const useCountdown = ({onCountdownFinished}: Props) => {
     }
 
     const interval = setInterval(() => {
+      console.log('>> countdown interval')
       // Set blink to true every half second
       const now = new Date();
       if ((endTime.getTime() - now.getTime()) % 1000 < 500) {
