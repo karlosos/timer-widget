@@ -1,4 +1,5 @@
 import { TimerButton } from "./timer-button";
+import grainImg from "../../assets/images/grain-slow.png";
 
 export const Timer = ({
   hours,
@@ -26,9 +27,19 @@ export const Timer = ({
   onStartLongClicked: () => void;
 }) => {
   return (
-    <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] shadow-2xl p-[36px]">
+    <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] shadow-2xl p-[36px] border border-gray-400 relative">
+      {/* Grain - for plastic only */}
+      <div
+        className="absolute inset-0 opacity-[4%] pointer-events-none overflow-hidden rounded-[80px]"
+        style={{
+          backgroundImage: `url(${grainImg})`,
+          backgroundPosition: "0 0",
+          backgroundRepeat: "repeat",
+          backgroundSize: "auto",
+        }}
+      />
       {/* Timer display */}
-      <div className="relative w-[449px] h-[246px] rounded-[62px] bg-[#94AD80] shadow-[inset_0_4px_10px_rgba(100,120,80,0.7)] flex items-center justify-center">
+      <div className="relative w-[449px] h-[246px] rounded-[62px] bg-[#94AD80] border-2 border-[#4a5741]/25 shadow-[inset_0_4px_10px_rgba(100,120,80,0.7)] flex items-center justify-center">
         {/* Background LCD */}
         <div className="absolute flex items-baseline font-dseg7-classic font z-10 text-black/5">
           <Lcd hours={"88"} minutes={"88"} seconds={"88"} />

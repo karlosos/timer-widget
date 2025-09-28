@@ -96,7 +96,7 @@ export function App() {
 
   return (
     <div>
-      <div className="scale-50 relative">
+      <div className="scale-75 relative">
         <Timer
           hours={clock.hours}
           minutes={clock.minutes}
