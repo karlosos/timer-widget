@@ -481,3 +481,11 @@ body {
   --font-dseg7-classic-mini: DSEG7-Classic-MINI, monospace;
   --font-dseg7-modern-mini: DSEG7-Modern-MINI, monospace;
 }
+
+.draggable {
+  -webkit-app-region: drag; /* makes this element draggable */
+}
+
+.no-drag {
+  -webkit-app-region: no-drag; /* opt-out for buttons/inputs */
+}

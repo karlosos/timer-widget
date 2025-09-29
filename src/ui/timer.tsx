@@ -27,7 +27,10 @@ export const Timer = ({
   onStartLongClicked: () => void;
 }) => {
   return (
-    <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] shadow-2xl p-[36px] border border-gray-400 relative">
+    <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] shadow-2xl p-[36px] border border-gray-400 relative no-drag">
+      <div className="absolute top-2 w-[449px] flex justify-center">
+        <div className="draggable text-center text-neutral-500 cursor-pointer">| | | | | | | | | | | | | | |</div>
+      </div>
       {/* Grain - for plastic only */}
       <div
         className="absolute inset-0 opacity-[4%] pointer-events-none overflow-hidden rounded-[80px]"

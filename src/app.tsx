@@ -10,8 +10,6 @@ import useSound from "use-sound";
 type Modes = "stopwatch" | "countdown" | "clock";
 
 export function App() {
-  const [debugLogs, setDebugLogs] = useState<string[]>([]);
-
   const [mode, setMode] = useState<Modes>("stopwatch");
   const [playAlarm] = useSound(alarmSfx);
 
@@ -95,8 +93,8 @@ export function App() {
   };
 
   return (
-    <div>
-      <div className="scale-75 relative">
+    <div className="p-12">
+      <div>
         <Timer
           hours={clock.hours}
           minutes={clock.minutes}
@@ -119,8 +117,6 @@ export function App() {
           on1mClicked={() => handleChangeTime({ minutes: 1 })}
           on5sClicked={() => handleChangeTime({ seconds: 5 })}
           onStartLongClicked={() => {
-            // TODO: remove debugLogs
-            setDebugLogs((prev) => [...prev, `Long clicked at: ${new Date().toUTCString()}`]);
             setMode((prev) => (prev === "clock" ? (isCountdownEmpty ? "stopwatch" : "countdown") : "clock"));
           }}
         />
@@ -128,22 +124,6 @@ export function App() {
           isOn={mode === "clock" ? false : mode === "countdown" ? blinkerCountdown : blinkerStopwatch}
           isUp={mode === "stopwatch"}
         />
-      </div>
-
-      {/* Debugging console */}
-      <div className="font-mono w-[500px] absolute top-[150px] left-[620px] border border-gray-800">
-        <div className="bg-gray-800 text-white px-2">debugging console</div>
-        <div className="p-2 overflow-y-scroll h-[300px]">
-          <p>clock={JSON.stringify(clock)}</p>
-          <p>mode={mode}</p>
-          <p>blinkerCountdown={blinkerCountdown ? "true" : "false"}</p>
-          <p>blinkerStopwatch={blinkerStopwatch ? "true" : "false"}</p>
-          <p>
-            {debugLogs.map((line) => (
-              <p>{line}</p>
-            ))}
-          </p>
-        </div>
       </div>
     </div>
   );

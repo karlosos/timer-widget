@@ -14,10 +14,10 @@
 
 ## TODO:
 
+- [ ] Fix window height/width on Electron
 - [ ] Add shadows to LCD display
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
-- [ ] Electron app with transparent window
 - [ ] Debug why sometimes timer starts quickly to 00:04:59 and sometimes after some time
 - [ ] Test countdown hook
   - blinking indicator (every half second, true on pause)
@@ -30,6 +30,7 @@
 
 ## Done:
 
+- [x] Electron app with transparent window
 - [x] Countdown not working when switched to clock and back again
 - [x] Upward blinker arrow when stopwatch
 - [x] Connect other buttons like "1H", "5M", "1M", "5S" to the timer
