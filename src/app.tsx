@@ -4,7 +4,7 @@ import { useClockValues } from "./hooks/useClock";
 import { useCountdown } from "./hooks/useCountdown";
 import { useState } from "react";
 
-import beepSfx from "../assets/sounds/beep.ogg";
+import alarmSfx from "../assets/sounds/alarm.ogg";
 import useSound from "use-sound";
 
 type Modes = "stopwatch" | "countdown" | "clock";
@@ -13,7 +13,7 @@ export function App() {
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
 
   const [mode, setMode] = useState<Modes>("stopwatch");
-  const [playBeep] = useSound(beepSfx);
+  const [playAlarm] = useSound(alarmSfx);
 
   // TODO: consider moving playBeep to useCountdown hook
   //       where there will implemented more effects
@@ -21,7 +21,7 @@ export function App() {
   //       changing blinking, etc.
   const handleCountdownFinished = () => {
     setMode("stopwatch");
-    playBeep();
+    playAlarm();
   };
 
   const {
