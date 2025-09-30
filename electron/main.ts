@@ -1,3 +1,4 @@
+
 import { app, BrowserWindow, Menu } from "electron";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -5,7 +6,7 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let mainWindow;
+let mainWindow: BrowserWindow | null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -15,10 +16,9 @@ function createWindow() {
     frame: false,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: path.join(__dirname, "../electron/preload.js"),
+      preload: path.join(__dirname, "preload.js"),
       nodeIntegration: false,
       contextIsolation: true,
-      enableRemoteModule: false,
     },
   });
 
@@ -29,7 +29,6 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
   }
 
-  // ✅ custom context menu
   const menu = Menu.buildFromTemplate([
     {
       label: "Reload",
@@ -48,7 +47,13 @@ function createWindow() {
 
   mainWindow.webContents.on("context-menu", (e) => {
     e.preventDefault();
-    menu.popup({ window: mainWindow });
+    if (mainWindow) {
+      menu.popup({ window: mainWindow });
+    }
+  });
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
   });
 }
 
@@ -60,8 +65,13 @@ app
   .then(createWindow);
 
 app.on("window-all-closed", () => {
-  // eslint-disable-next-line no-undef
   if (process.platform !== "darwin") {
     app.quit();
+  }
+});
+
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
   }
 });

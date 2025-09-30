@@ -30,6 +30,7 @@
 
 ## Done:
 
+- [x] Fix typescript in Electron
 - [x] Electron app with transparent window
 - [x] Countdown not working when switched to clock and back again
 - [x] Upward blinker arrow when stopwatch
