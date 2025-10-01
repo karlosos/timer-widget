@@ -14,8 +14,8 @@
 
 ## TODO:
 
-- [ ] Fix window height/width on Electron
-- [ ] Add shadows to LCD display
+- [ ] Fix dev script for electron (should rebuild dist-electron/main.js)
+- [ ] Add minimize and close buttons
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
 - [ ] Debug why sometimes timer starts quickly to 00:04:59 and sometimes after some time
@@ -30,6 +30,8 @@
 
 ## Done:
 
+- [x] Fix window height/width on Electron
+- [x] Add shadows to LCD display
 - [x] Fix typescript in Electron
 - [x] Electron app with transparent window
 - [x] Countdown not working when switched to clock and back again

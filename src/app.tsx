@@ -93,8 +93,8 @@ export function App() {
   };
 
   return (
-    <div className="p-12">
-      <div>
+    <div className="">
+      <div className="">
         <Timer
           hours={clock.hours}
           minutes={clock.minutes}
