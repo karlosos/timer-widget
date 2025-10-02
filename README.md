@@ -14,7 +14,10 @@
 
 ## TODO:
 
-- [ ] Fix dev script for electron (should rebuild dist-electron/main.js)
+- [ ] Icon
+- [ ] Open Graph Image
+- [ ] Landing Page
+- [ ] Domain (timer.dzialowski.eu)
 - [ ] Add minimize and close buttons
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
@@ -30,6 +33,7 @@
 
 ## Done:
 
+- [x] Fix dev script for electron (should rebuild dist-electron/main.js)
 - [x] Fix window height/width on Electron
 - [x] Add shadows to LCD display
 - [x] Fix typescript in Electron
