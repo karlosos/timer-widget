@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import alarmSfx from "../assets/sounds/alarm.ogg";
 import useSound from "use-sound";
+import { Circles } from "./ui/circles";
 
 type Modes = "stopwatch" | "countdown" | "clock";
 
@@ -124,6 +125,7 @@ export function App() {
           isOn={mode === "clock" ? false : mode === "countdown" ? blinkerCountdown : blinkerStopwatch}
           isUp={mode === "stopwatch"}
         />
+        <Circles finished={2}/>
       </div>
     </div>
   );
