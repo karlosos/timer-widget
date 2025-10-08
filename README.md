@@ -28,7 +28,7 @@
 - [ ] Test stopwatch hooks
 - [ ] Proper handling of the countdown reaching 00:00:00
 
-- [ ] Configure circles (sessions) ● ● ● ◌ ◌ like I do in my bujo
+- [ ] Configure circles (sessions) ● ● ● ◌ ◌ like I do in my bujo - store the log in localStorage
 - [ ] Display stats on the bottom (average session)
 
 ## Done:

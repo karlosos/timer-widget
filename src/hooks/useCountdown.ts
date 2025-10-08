@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { millisecondsToHMS } from "../utils/time";
 
 type Props = {
-  onCountdownFinished: () => void;
+  onCountdownFinished: (initialCountdown: { hours: number; minutes: number; seconds: number }) => void;
 };
 
 export const useCountdown = ({ onCountdownFinished }: Props) => {
@@ -109,7 +109,7 @@ export const useCountdown = ({ onCountdownFinished }: Props) => {
     }
 
     const interval = setInterval(() => {
-      console.log('>> countdown interval')
+      console.log(">> countdown interval");
       // Set blink to true every half second
       const now = new Date();
       if ((endTime.getTime() - now.getTime()) % 1000 < 500) {
@@ -123,7 +123,7 @@ export const useCountdown = ({ onCountdownFinished }: Props) => {
         setRemainingTimeOnPause(-1);
         setEndTime(undefined);
         setInitialCountdown({ hours: 0, minutes: 0, seconds: 0 });
-        onCountdownFinished();
+        onCountdownFinished(initialCountdown);
       }
     }, 50);
 

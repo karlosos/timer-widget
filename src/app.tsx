@@ -7,6 +7,7 @@ import { useState } from "react";
 import alarmSfx from "../assets/sounds/alarm.ogg";
 import useSound from "use-sound";
 import { Circles } from "./ui/circles";
+import { useSessions } from "./hooks/useSessions";
 
 type Modes = "stopwatch" | "countdown" | "clock";
 
@@ -14,13 +15,19 @@ export function App() {
   const [mode, setMode] = useState<Modes>("stopwatch");
   const [playAlarm] = useSound(alarmSfx);
 
+  const { todaySessions, addSession } = useSessions();
+
   // TODO: consider moving playBeep to useCountdown hook
   //       where there will implemented more effects
   //       to handle countdown finished, like
   //       changing blinking, etc.
-  const handleCountdownFinished = () => {
+  const handleCountdownFinished = (initialCountdown: { hours: number; minutes: number; seconds: number }) => {
     setMode("stopwatch");
     playAlarm();
+    const MINIMUM_MINUTES_FOR_SESSION = 15;
+    if (initialCountdown.minutes > MINIMUM_MINUTES_FOR_SESSION || initialCountdown.hours > 1) {
+      addSession(initialCountdown);
+    }
   };
 
   const {
@@ -95,7 +102,7 @@ export function App() {
 
   return (
     <div className="">
-      <div className="">
+      <div className="scale-[60%] relative">
         <Timer
           hours={clock.hours}
           minutes={clock.minutes}
@@ -125,7 +132,7 @@ export function App() {
           isOn={mode === "clock" ? false : mode === "countdown" ? blinkerCountdown : blinkerStopwatch}
           isUp={mode === "stopwatch"}
         />
-        <Circles finished={2}/>
+        <Circles finished={todaySessions.length} />
       </div>
     </div>
   );
