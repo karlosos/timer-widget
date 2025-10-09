@@ -21,6 +21,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
     },
+    icon: './assets/images/icon-0.25x.png'
   });
 
   if (process.env.VITE_DEV_SERVER_URL) {

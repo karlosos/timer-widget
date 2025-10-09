@@ -14,10 +14,10 @@
 
 ## TODO:
 
-- [ ] Icon
 - [ ] Open Graph Image
 - [ ] Landing Page
 - [ ] Domain (timer.dzialowski.eu)
+- [ ] "Custom" button functionality
 - [ ] Add minimize and close buttons
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
@@ -28,11 +28,12 @@
 - [ ] Test stopwatch hooks
 - [ ] Proper handling of the countdown reaching 00:00:00
 
-- [ ] Configure circles (sessions) ● ● ● ◌ ◌ like I do in my bujo - store the log in localStorage
 - [ ] Display stats on the bottom (average session)
 
 ## Done:
 
+- [x] Icon
+- [x] Configure circles (sessions) ● ● ● ◌ ◌ like I do in my bujo - store the log in localStorage
 - [x] Fix dev script for electron (should rebuild dist-electron/main.js)
 - [x] Fix window height/width on Electron
 - [x] Add shadows to LCD display
