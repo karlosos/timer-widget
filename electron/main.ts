@@ -10,12 +10,13 @@ let mainWindow: BrowserWindow | null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 521,
-    height: 580,
+    width: 313,
+    height: 348,
     transparent: true,
-    frame: true,
+    frame: false,
     backgroundColor: "#00000000",
-    hasShadow: true,
+    hasShadow: false,
+    resizable: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       nodeIntegration: false,

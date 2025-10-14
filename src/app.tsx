@@ -101,8 +101,8 @@ export function App() {
   };
 
   return (
-    <div className="">
-      <div className="scale-[60%] relative">
+    <div className="w-[313px] h-[348px] overflow-hidden">
+      <div className="scale-[60%] relative  origin-top-left select-none">
         <Timer
           hours={clock.hours}
           minutes={clock.minutes}
@@ -127,6 +127,7 @@ export function App() {
           onStartLongClicked={() => {
             setMode((prev) => (prev === "clock" ? (isCountdownEmpty ? "stopwatch" : "countdown") : "clock"));
           }}
+          onWindowCloseClicked={() => undefined}
         />
         <Blinker
           isOn={mode === "clock" ? false : mode === "countdown" ? blinkerCountdown : blinkerStopwatch}

@@ -1,5 +1,6 @@
 import { TimerButton } from "./timer-button";
 import grainImg from "../../assets/images/grain-slow.png";
+import { CircleMinus, CircleX } from "lucide-react";
 
 export const Timer = ({
   hours,
@@ -13,6 +14,7 @@ export const Timer = ({
   onStartClicked,
   onStartLongClicked,
   onResetClicked,
+  onWindowCloseClicked,
 }: {
   hours: string;
   minutes: string;
@@ -25,11 +27,18 @@ export const Timer = ({
   onResetClicked: () => void;
   onStartClicked: () => void;
   onStartLongClicked: () => void;
+  onWindowCloseClicked: () => void;
 }) => {
   return (
     <div className="w-[521px] h-[580px] rounded-[80px] bg-[#D9D9D9] p-[36px] border border-gray-400 relative no-drag">
       <div className="absolute top-2 w-[449px] flex justify-center">
-        <div className="draggable text-center text-neutral-500 cursor-pointer">| | | | | | | | | | | | | | |</div>
+        <div className="draggable text-center text-neutral-500 text-[14px]">| | | | | | | | | | | | | | | | | | | | | | | |</div>
+      </div>
+      <div className="absolute top-1.5 right-28" onClick={onWindowCloseClicked}>
+        <CircleMinus className="text-neutral-500 hover:text-yellow-500"/>
+      </div>
+      <div className="absolute top-1.5 right-20" onClick={onWindowCloseClicked}>
+        <CircleX className="text-neutral-500 hover:text-red-700"/>
       </div>
       {/* Grain - for plastic only */}
       <div
