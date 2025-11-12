@@ -14,11 +14,11 @@
 
 ## TODO:
 
+- [ ] Add minimize and close buttons
 - [ ] Open Graph Image
 - [ ] Landing Page
 - [ ] Domain (timer.dzialowski.eu)
 - [ ] "Custom" button functionality
-- [ ] Add minimize and close buttons
 - [ ] Add "!" to `useCountdown` padding
 - [ ] When countdown finished then it should display "00:00:00".
 - [ ] Debug why sometimes timer starts quickly to 00:04:59 and sometimes after some time
