@@ -30,6 +30,29 @@ pub fn tick(mut w: timer_widget.Widget, now: f64) -> u32 { w.tick(now.to_i64()) 
 @export("tw_wait")
 pub fn wait(w: timer_widget.Widget, now: f64) -> u32 { w.wait_ms(now.to_i64()).to_u32() }
 
+/// The options as numbers, for saving and for the volume: tracking, shortest session in minutes,
+/// dots per day, sound and volume in percent.
+@export("tw_option")
+pub fn option(w: timer_widget.Widget, i: u32) -> u32 {
+    let o = w.options
+    match i {
+        0 => if o.track { 1 } else { 0 }
+        1 => o.minutes
+        2 => o.dots
+        3 => if o.sound { 1 } else { 0 }
+        _ => o.volume
+    }
+}
+
+@export("tw_set_options")
+pub fn set_options(mut w: timer_widget.Widget, track: u32, minutes: u32, dots: u32, sound: u32, volume: u32) {
+    w.options = timer_widget.Options { track: track != 0, minutes, dots, sound: sound != 0, volume }.clean()
+}
+
+/// Whether the options are open, so the page can offer their controls to keyboards.
+@export("tw_options_open")
+pub fn options_open(w: timer_widget.Widget) -> u32 { if w.panel == timer_widget.PANEL_OPTIONS { 1 } else { 0 } }
+
 /// Length of the countdown that just finished, in milliseconds.
 @export("tw_finished")
 pub fn finished(w: timer_widget.Widget) -> f64 { w.finished.to_ms().to_f64() }

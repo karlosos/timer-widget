@@ -1,0 +1,40 @@
+/// The options file, so the desktop app keeps its options between runs.
+namespace timer_widget.settings
+
+/// The options saved at `path`, or the defaults when there are none or they can't be read.
+pub fn load(path: str) -> timer_widget.Options needs { std.sys.Fs, std.sys.Stdio } {
+    if !(std.sys.Fs.exists(path) ?? false) { return timer_widget.Options {} }
+    try { std.json.decode<timer_widget.Options>(std.sys.Fs.read_text(path)?)?.clean() } catch {
+        _ => {
+            std.sys.Stdio.eprintln("timer-widget: cannot read the options in $path; using the defaults")
+            timer_widget.Options {}
+        }
+    }
+}
+
+pub fn save(path: str, o: timer_widget.Options) needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        std.sys.write_text(path, std.json.encode(o))?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("timer-widget: cannot write $path")
+    }
+}
+
+test "options survive a restart" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null } {
+        assert load("/c/options.json") == timer_widget.Options {}
+        let o = timer_widget.Options { track: false, minutes: 25, dots: 8, sound: false, volume: 40 }
+        save("/c/options.json", o)
+        assert load("/c/options.json") == o
+    }
+}
+
+test "a broken or partial file falls back to the defaults" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null } {
+        std.sys.write_text("/a.json", "oops")?
+        assert load("/a.json") == timer_widget.Options {}
+        std.sys.write_text("/b.json", "{\"volume\":900,\"dots\":3}")?
+        assert load("/b.json") == timer_widget.Options { dots: 3 }
+    }
+}

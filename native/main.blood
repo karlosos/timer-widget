@@ -29,15 +29,19 @@ fn Sounds.unpack(dir: str) -> Sounds needs { std.sys.Fs } fails { std.sys.IoErro
     s
 }
 
-/// Starts playing `path` with whichever player is installed, and returns its process id at once. The
-/// shell exits straight away, so the player is never left as our zombie.
-fn play(path: str) -> Option<u64> needs { std.sys.Process } {
+/// Starts playing `path` at `volume` percent with whichever player is installed, and returns its process id at once. The
+/// shell exits straight away, so the player is never left as our zombie. `LC_ALL=C` because pw-play
+/// expects a decimal comma in some languages.
+fn play(path: str, volume: u32) -> Option<u64> needs { std.sys.Process } {
+    let fraction = if volume >= 100 { "1.0" } else { "0.$volume" }
     let cmd = std.sys.command("sh")
     cmd.args = [
         "-c"
-        r"IFS=; if command -v pw-play; then set pw-play $1; elif command -v paplay; then set paplay $1; else set ffplay -nodisp -autoexit $1; fi >/dev/null; $@ >/dev/null 2>&1 </dev/null & echo $!"
+        r"IFS=; if command -v pw-play; then set pw-play --volume=$2 $1; elif command -v paplay; then set paplay --volume=$((65536 * $3 / 100)) $1; else set ffplay -nodisp -autoexit -volume $3 $1; fi >/dev/null; export LC_ALL=C; $@ >/dev/null 2>&1 </dev/null & echo $!"
         "sh"
         path.clone()
+        fraction
+        "$volume"
     ]
     // Sound is optional: a machine without a player stays silent.
     let out = (try std.sys.Process.run(cmd)).ok()?
@@ -62,6 +66,8 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
     let data = env_or("XDG_DATA_HOME", "$home/.local/share")
     let scale = std.num.clamp(std.num.parse_f64(env_or("TIMER_SCALE", "")) ?? SCALE, 0.3, 3.0).to_f32()
     let log = sessions.Log.open("$data/timer-widget/sessions.json")
+    let config = env_or("XDG_CONFIG_HOME", "$home/.config")
+    let options_path = "$config/timer-widget/options.json"
     let cache = env_or("XDG_CACHE_HOME", "$home/.cache")
     let sounds = (try Sounds.unpack("$cache/timer-widget")).ok()
     let f = render.Frame.new(scale)
@@ -75,7 +81,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
             return 1
         }
         defer win.close()
-        let w = Widget {}
+        let w = Widget { options: settings.load(options_path) }
         let shown: Option<View> = .None
         let alarm: Option<u64> = .None
         loop {
@@ -101,10 +107,12 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
             }
             if fx & FX_MINIMIZE != 0 { win.minimize() }
             if fx & FX_SESSION != 0 { log.add(w.finished) }
-            if sounds is .Some(s) {
-                if fx & FX_PUSH != 0 { let _ = play(s.push) }
-                if fx & FX_RELEASE != 0 { let _ = play(s.release) }
-                if fx & FX_ALARM != 0 { alarm = play(s.alarm) }
+            if fx & FX_OPTIONS != 0 { settings.save(options_path, w.options) }
+            if w.options.sound && sounds is .Some(s) {
+                let volume = w.options.volume
+                if fx & FX_PUSH != 0 { let _ = play(s.push, volume) }
+                if fx & FX_RELEASE != 0 { let _ = play(s.release, volume) }
+                if fx & FX_ALARM != 0 { alarm = play(s.alarm, volume) }
             }
             if (fx & FX_HUSH != 0 || fx & FX_CLOSE != 0 && w.ringing) && alarm is .Some(pid) {
                 // It may have finished by itself.

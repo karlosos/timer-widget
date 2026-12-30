@@ -296,19 +296,24 @@ fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
 pub fn view(mut px: [u32], f: Frame, v: timer_widget.View) {
     if v.lit { digits(mut px, f, timer_widget.assets.LCD, "${v.time.h}", two(v.time.m), two(v.time.s), BLACK) }
     if v.blink { triangle(mut px, f, 400.5, 144.0, 8.0, v.up, BLACK) }
-    if v.help {
+    if v.panel != timer_widget.PANEL_NONE {
         // Hides the unlit segments, which would show through the text.
-        round_rect(mut px, f, inset(DISPLAY, 26.0), 36.0, LCD)
-        for i in 0u64..3 {
-            let s = timer_widget.HELP[i]
-            let x = DISPLAY_CENTER_X - text_width(timer_widget.assets.LABEL, s, 23.0) / 2.0
-            text(mut px, f, timer_widget.assets.LABEL, s, x, 120.0 + 34.0 * i.to_f32(), 23.0, BLACK)
-        }
+        round_rect(mut px, f, inset(DISPLAY, 20.0), 42.0, LCD)
     }
-    sessions(mut px, f, v.sessions)
-    // Fainter than the window controls until the pointer is on it.
-    let help = if v.help || v.hover == timer_widget.HIT_HELP { NEUTRAL } else { NEUTRAL.with(0.5) }
+    if v.panel == timer_widget.PANEL_HELP {
+        for i in 0u64..3 { centered(mut px, f, timer_widget.help_line(v.options, i), DISPLAY_CENTER_X, 120.0 + 34.0 * i.to_f32(), 23.0, BLACK) }
+    }
+    if v.panel == timer_widget.PANEL_OPTIONS {
+        for i in 0u64..timer_widget.OPTION_ROWS { option_row(mut px, f, v, i) }
+    } else if v.options.track {
+        sessions(mut px, f, v.sessions, v.options.dots)
+    }
+    // Fainter than the window controls until the pointer is on them.
+    let help = faint(v.panel == timer_widget.PANEL_HELP || v.hover == timer_widget.HIT_HELP)
     text(mut px, f, timer_widget.assets.LABEL, "?", timer_widget.HELP_X - 4.7, timer_widget.ICON_Y + 7.0, 20.0, help)
+    let options = faint(v.panel == timer_widget.PANEL_OPTIONS || v.hover == timer_widget.HIT_OPTIONS)
+    slider(mut px, f, timer_widget.OPTIONS_X, timer_widget.ICON_Y - 4.0, 3.0, options)
+    slider(mut px, f, timer_widget.OPTIONS_X, timer_widget.ICON_Y + 4.0, -3.0, options)
     let minimize = if v.hover == timer_widget.HIT_MINIMIZE { YELLOW } else { NEUTRAL }
     let close = if v.hover == timer_widget.HIT_CLOSE { RED } else { NEUTRAL }
     let y = timer_widget.ICON_Y
@@ -320,15 +325,58 @@ pub fn view(mut px: [u32], f: Frame, v: timer_widget.View) {
     for i in 0u64..timer_widget.BUTTONS { button(mut px, f, i, v.front[i], v.shadow[i], v.hover == i.to_u32()) }
 }
 
+fn faint(on: bool) -> Ink { if on { NEUTRAL } else { NEUTRAL.with(0.5) } }
+
+fn centered(mut px: [u32], f: Frame, s: str, x: f32, y: f32, size: f32, c: Ink) {
+    text(mut px, f, timer_widget.assets.LABEL, s, x - text_width(timer_widget.assets.LABEL, s, size) / 2.0, y, size, c)
+}
+
+/// One of the options icon's two lines, with its knob `knob` right of the middle. The line stops at
+/// the knob, so a see-through color doesn't darken where they meet.
+fn slider(mut px: [u32], f: Frame, x: f32, y: f32, knob: f32, c: Ink) {
+    round_rect(mut px, f, timer_widget.Rect { x: x - 8.0, y: y - 1.0, w: knob + 5.0, h: 2.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + knob + 3.0, y: y - 1.0, w: 5.0 - knob, h: 2.0 }, 0.0, c)
+    circle(mut px, f, x + knob, y, 3.0, c)
+}
+
+fn option_row(mut px: [u32], f: Frame, v: timer_widget.View, row: u64) {
+    let o = v.options
+    let y = timer_widget.ROW_Y + timer_widget.ROW_H * row.to_f32()
+    let x = timer_widget.VALUE_X
+    let c = if o.applies(row) { BLACK } else { BLACK.with(0.35) }
+    text(mut px, f, timer_widget.assets.LABEL, timer_widget.option_label(row), 66.0, y + 7.5, 21.0, c)
+    let control = timer_widget.HIT_LESS + 2 * row.to_u32()
+    let less = v.hover == control
+    let more = v.hover == control + 1
+    if timer_widget.is_switch(row) {
+        let track = timer_widget.Rect { x: x - 25.0, y: y - 13.0, w: 50.0, h: 26.0 }
+        if o.is_on(row) {
+            round_rect(mut px, f, track, 13.0, c)
+            circle(mut px, f, x + 12.0, y, 9.0, LCD)
+        } else {
+            round_border(mut px, f, track, 13.0, 2.5, c)
+            circle(mut px, f, x - 12.0, y, 7.0, c)
+        }
+        return
+    }
+    centered(mut px, f, o.value(row), x, y + 7.5, 21.0, c)
+    if less && o.applies(row) { circle(mut px, f, x - 60.0, y, 16.0, BLACK.with(0.12)) }
+    if more && o.applies(row) { circle(mut px, f, x + 60.0, y, 16.0, BLACK.with(0.12)) }
+    round_rect(mut px, f, timer_widget.Rect { x: x - 67.0, y: y - 1.5, w: 14.0, h: 3.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 53.0, y: y - 1.5, w: 14.0, h: 3.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 58.5, y: y - 7.0, w: 3.0, h: 5.5 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 58.5, y: y + 1.5, w: 3.0, h: 5.5 }, 0.0, c)
+}
+
 fn icon(mut px: [u32], f: Frame, x: f32, c: Ink) {
     let r = timer_widget.Rect { x: x - 11.0, y: timer_widget.ICON_Y - 11.0, w: 22.0, h: 22.0 }
     round_border(mut px, f, r, 11.0, 2.0, c)
 }
 
-/// Filled dots for finished sessions, then dotted rings up to five.
-fn sessions(mut px: [u32], f: Frame, finished: u32) {
+/// Filled dots for finished sessions, then dotted rings up to `goal`.
+fn sessions(mut px: [u32], f: Frame, finished: u32, goal: u32) {
     let done = std.num.min(finished, 18)
-    let all = std.num.max(done, 5)
+    let all = std.num.max(done, goal)
     for i in 0u32..all {
         let x = DISPLAY_CENTER_X + (i.to_f32() - (all.to_f32() - 1.0) / 2.0) * 21.7
         if i < done {

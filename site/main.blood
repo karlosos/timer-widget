@@ -24,7 +24,7 @@ struct Spot { x: f32, y: f32, w: f32, h: f32 = 93.0 }
 struct Key { id: u64, label: str, spot: Spot }
 
 fn keys() -> Vec<Key> {
-    [
+    let all = [
         Key { id: 0, label: "Add 1 hour", spot: Spot { x: 37.0, y: 326.0, w: 93.0 } }
         Key { id: 1, label: "Add 5 minutes", spot: Spot { x: 155.0, y: 326.0, w: 93.0 } }
         Key { id: 2, label: "Add 1 minute", spot: Spot { x: 273.0, y: 326.0, w: 93.0 } }
@@ -33,7 +33,16 @@ fn keys() -> Vec<Key> {
         Key { id: 5, label: "Reset", spot: Spot { x: 155.0, y: 445.0, w: 93.0 } }
         Key { id: 6, label: "Start or stop", spot: Spot { x: 273.0, y: 445.0, w: 211.0 } }
         Key { id: 11, label: "What the dots mean", spot: Spot { x: 81.0, y: 7.0, w: 24.0, h: 24.0 } }
+        Key { id: 12, label: "Options", spot: Spot { x: 113.0, y: 7.0, w: 24.0, h: 24.0 } }
+        Key { id: 20, label: "Count sessions on or off", spot: Spot { x: 354.0, y: 62.0, w: 60.0, h: 36.0 } }
+        Key { id: 26, label: "Sound on or off", spot: Spot { x: 354.0, y: 182.0, w: 60.0, h: 36.0 } }
     ]
+    for (row, name) in [(1u64, "shortest session"), (2, "dots per day"), (4, "volume")] {
+        let y = 64.0 + 40.0 * row.to_f32()
+        all.push(Key { id: 20 + 2 * row, label: "Lower $name", spot: Spot { x: 308.0, y, w: 32.0, h: 32.0 } })
+        all.push(Key { id: 21 + 2 * row, label: "Raise $name", spot: Spot { x: 428.0, y, w: 32.0, h: 32.0 } })
+    }
+    all
 }
 
 fn key_button(k: Key) -> html.Html {
@@ -42,7 +51,10 @@ fn key_button(k: Key) -> html.Html {
         .set("top", html.Css.Value.percent(k.spot.y / 5.8))
         .set("width", html.Css.Value.percent(k.spot.w / 5.21))
         .set("height", html.Css.Value.percent(k.spot.h / 5.8))
+    // Ids from 20 are the open options' controls, which the script shows and hides.
+    let option = k.id >= 20
     let attrs = html.Attrs.new().data("button", "${k.id}").aria("label", k.label).style(place)
+        .flag("data-option", option).flag("hidden", option)
     html"<button $attrs></button>"
 }
 
@@ -94,6 +106,10 @@ fn questions() -> Vec<Question> {
             answer: "Yes. Press 5 M five times for 25 minutes, then ST/SP. Each one you finish fills a dot, and a 5-minute break doesn't, so the dots count your work."
         }
         Question {
+            ask: "Can I turn the sound off or down?"
+            answer: "Yes. Press the options button at the top left of the timer, next to the question mark. You can turn the sound off or change its volume there."
+        }
+        Question {
             ask: "Does it work on Wayland?"
             answer: "Yes, through XWayland, which most Wayland desktops include. It also works on X11."
         }
@@ -107,7 +123,7 @@ fn questions() -> Vec<Question> {
         }
         Question {
             ask: "Does it send my data anywhere?"
-            answer: "No. The app makes no network connections. It keeps your finished sessions in a file on your computer, ~/.local/share/timer-widget/sessions.json."
+            answer: "No. The app makes no network connections. It keeps your finished sessions and options in files on your computer."
         }
     ]
 }
@@ -239,7 +255,7 @@ fn session_rules() -> Vec<str> {
     [
         "Shorter countdowns, and ones you reset, don't count."
         "The length you set before pressing ST/SP decides. Time you add later doesn't."
-        "After five, new dots keep appearing."
+        "The empty dots are your goal for the day. After those, new ones keep appearing."
         "They clear every day at midnight UTC."
     ]
 }
@@ -296,6 +312,7 @@ $address
 <div class="preview" data-wasm="timer/timer.wasm" data-sounds="timer">
 <canvas role="img" aria-label="Timer Widget, a pocket timer you can click"></canvas>
 $buttons
+<p class="unseen" role="status"></p>
 <p class="failed" hidden>The preview could not start in this browser.</p>
 </div>
 </div>
@@ -308,7 +325,7 @@ $buttons
 <h2>Each dot is a session you finished.</h2>
 <p>$SESSIONS</p>
 <ul class="rules">$rules</ul>
-<p class="hint">Forgot what they mean? Press the small <b>?</b> at the top left of the timer.</p>
+<p class="hint">Work differently? The options button next to the <b>?</b> sets the shortest session and the number of dots, or turns sessions off.</p>
 </div>
 <div class="lcd dots" role="img" aria-label="A display with three of five dots filled in"><i></i><i></i><i></i><i class="open"></i><i class="open"></i></div>
 </section>
@@ -395,10 +412,10 @@ pub fn main() -> u8 fails { http.RouteConflict } {
     }
 }
 
-test "the page holds the preview and its eight buttons" {
+test "the page holds the preview and its buttons" {
     let out = page("", downloads().view_of())?.into_str()
     assert out.contains("timer/timer.wasm")
-    assert out.split("<button ").len() == 9
+    assert out.split("<button ").len() == keys().len() + 1
     assert !out.contains("about:invalid")
 }
 

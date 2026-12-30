@@ -2,8 +2,11 @@
 // WebAssembly, drawn to a canvas. The FX_* bits match native/widget.blood.
 const DESIGN_W = 521;
 const DESIGN_H = 580;
-const FX = { PUSH: 1, RELEASE: 2, ALARM: 4, SESSION: 8, CLOSE: 16, MINIMIZE: 32, DRAG: 64, HUSH: 128 };
+const FX = { PUSH: 1, RELEASE: 2, ALARM: 4, SESSION: 8, CLOSE: 16, MINIMIZE: 32, DRAG: 64, HUSH: 128, OPTIONS: 256 };
 const SESSIONS_KEY = "sessionsCount";
+const OPTIONS_KEY = "timerOptions";
+// The order tw_option and tw_set_options use.
+const OPTIONS = ["track", "minutes", "dots", "sound", "volume"];
 const WIDGET_BYTES = 1024;
 
 async function startPreview(root) {
@@ -20,7 +23,13 @@ async function startPreview(root) {
     return ptr;
   };
   const widget = alloc(WIDGET_BYTES);
-  wasm.tw_init(widget);
+  const start = () => {
+    wasm.tw_init(widget);
+    const saved = loadOptions();
+    if (saved) wasm.tw_set_options(widget, ...OPTIONS.map((name) => Number(saved[name])));
+  };
+  const options = () => Object.fromEntries(OPTIONS.map((name, i) => [name, wasm.tw_option(widget, i)]));
+  start();
 
   let scale = 0;
   let base = 0;
@@ -53,9 +62,16 @@ async function startPreview(root) {
 
   const audio = sounds(root.dataset.sounds);
   const apply = (fx) => {
-    if (fx & FX.PUSH) audio.play("push-down");
-    if (fx & FX.RELEASE) audio.play("release");
-    if (fx & FX.ALARM) audio.play("alarm");
+    const { sound, volume } = options();
+    if (sound) {
+      if (fx & FX.PUSH) audio.play("push-down", volume);
+      if (fx & FX.RELEASE) audio.play("release", volume);
+      if (fx & FX.ALARM) audio.play("alarm", volume);
+    }
+    if (fx & FX.OPTIONS) {
+      saveOptions(options());
+      announce();
+    }
     if (fx & (FX.HUSH | FX.CLOSE)) audio.stop();
     if (fx & FX.SESSION) {
       const s = wasm.tw_finished(widget) / 1000;
@@ -65,11 +81,28 @@ async function startPreview(root) {
     if (fx & (FX.CLOSE | FX.MINIMIZE)) {
       root.dataset.gone = fx & FX.CLOSE ? "closed" : "minimized";
       setTimeout(() => {
-        if (fx & FX.CLOSE) wasm.tw_init(widget);
+        if (fx & FX.CLOSE) start();
         delete root.dataset.gone;
         wake();
       }, 900);
     }
+  };
+
+  // The options' controls exist for keyboards and screen readers only while they are open.
+  const controls = root.querySelectorAll("[data-option]");
+  const status = root.querySelector("[role=status]");
+  const announce = () => {
+    const o = options();
+    status.textContent =
+      `Count sessions ${o.track ? "on" : "off"}, shortest session ${o.minutes} min, dots per day ${o.dots}, ` +
+      `sound ${o.sound ? "on" : "off"}, volume ${o.volume}%`;
+  };
+  const syncControls = () => {
+    const open = !!wasm.tw_options_open(widget);
+    if (controls[0].hidden !== open) return;
+    controls.forEach((b) => (b.hidden = !open));
+    if (open) announce();
+    else status.textContent = "";
   };
 
   let timer = 0;
@@ -82,6 +115,7 @@ async function startPreview(root) {
       return;
     }
     resize();
+    syncControls();
     apply(wasm.tw_tick(widget, Date.now()));
     draw();
     const wait = wasm.tw_wait(widget, Date.now());
@@ -139,7 +173,8 @@ async function startPreview(root) {
   // Real buttons under the canvas's drawn ones, for keyboards and screen readers.
   root.querySelectorAll("button[data-button]").forEach((b) => {
     b.addEventListener("click", () => {
-      apply(wasm.tw_click(widget, Number(b.dataset.button), Date.now()) | FX.PUSH);
+      const id = Number(b.dataset.button);
+      apply(wasm.tw_click(widget, id, Date.now()) | (id < 7 ? FX.PUSH : 0));
       wake();
     });
   });
@@ -168,12 +203,14 @@ function sounds(dir) {
   };
   return {
     // Browsers allow sound only after a click, which is when the first one plays.
-    async play(name) {
+    async play(name, volume) {
       try {
         ctx ??= new AudioContext();
         const source = ctx.createBufferSource();
         source.buffer = await load(ctx, name);
-        source.connect(ctx.destination);
+        const gain = ctx.createGain();
+        gain.gain.value = volume / 100;
+        source.connect(gain).connect(ctx.destination);
         source.start();
         if (name === "alarm") playing = source;
       } catch (e) {
@@ -195,6 +232,23 @@ function loadAll() {
     return JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? "{}") ?? {};
   } catch {
     return {};
+  }
+}
+
+function loadOptions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY));
+    return saved && OPTIONS.every((name) => Number.isInteger(saved[name]) && saved[name] >= 0) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveOptions(options) {
+  try {
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+  } catch {
+    // Private windows may refuse storage; the options still work until the page closes.
   }
 }
 

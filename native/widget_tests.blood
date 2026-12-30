@@ -145,24 +145,80 @@ test "the question mark explains the dots without touching the timer" {
     let _ = press(mut w, 6, T0, 0)
     assert click_help(mut w, T0 + 1_000) == 0
     let v = w.view(T0 + 2_000, Hms {}, 0)
-    assert v.help && !v.lit && !v.blink
+    assert v.panel == PANEL_HELP && !v.lit && !v.blink
     assert v.time == Hms { s: 2 }
     let _ = click_help(mut w, T0 + 3_000)
     assert w.view(T0 + 3_000, Hms {}, 0).lit
     // Also right after a long press.
     let _ = press(mut w, 6, T0 + 4_000, 1_000)
     let _ = click_help(mut w, T0 + 6_000)
-    assert w.help
+    assert w.panel == PANEL_HELP
 }
 
 test "a button or the alarm closes the help" {
     let w = Widget {}
     let _ = click_help(mut w, T0)
     let _ = press(mut w, 3, T0, 0)
-    assert !w.help
+    assert w.panel == PANEL_NONE
     assert shown(w, T0) == Hms { s: 5 }
     let _ = press(mut w, 6, T0, 0)
     let _ = click_help(mut w, T0 + 1_000)
     assert w.tick(T0 + 5_000) == FX_ALARM
-    assert !w.help
+    assert w.panel == PANEL_NONE
+}
+
+/// Clicks the options button, or a row's `-` (0) or `+` (1).
+fn click_options(mut w: Widget, now: i64) -> u32 {
+    let _ = w.pointer_down(OPTIONS_X, ICON_Y, now)
+    w.pointer_up(OPTIONS_X, ICON_Y, now)
+}
+
+fn click_row(mut w: Widget, row: u64, side: u64) -> u32 {
+    let x = VALUE_X - 60.0 + 120.0 * side.to_f32()
+    let y = ROW_Y + ROW_H * row.to_f32()
+    assert w.pointer_down(x, y, T0) == 0
+    w.pointer_up(x, y, T0)
+}
+
+test "each options row changes its own setting" {
+    let w = Widget {}
+    assert click_options(mut w, T0) == 0
+    assert click_row(mut w, 1, 1) == FX_OPTIONS
+    assert click_row(mut w, 2, 0) == FX_OPTIONS
+    assert click_row(mut w, 4, 0) == FX_OPTIONS | FX_RELEASE
+    assert w.options == Options { minutes: 20, dots: 4, volume: 90 }
+    assert click_row(mut w, 3, 0) == FX_OPTIONS | FX_HUSH
+    // Without sound the volume does nothing.
+    assert click_row(mut w, 4, 0) == 0
+    assert click_row(mut w, 0, 1) == FX_OPTIONS
+    assert click_row(mut w, 2, 1) == 0
+    assert w.options == Options { track: false, minutes: 20, dots: 4, sound: false, volume: 90 }
+    assert w.panel == PANEL_OPTIONS
+    let _ = click_options(mut w, T0)
+    assert w.panel == PANEL_NONE
+    // The rows are gone: the display drags the window again.
+    assert w.pointer_down(VALUE_X + 60.0, ROW_Y, T0) == FX_DRAG
+}
+
+test "settings stop at their limits" {
+    let o = Options {}
+    for _ in 0u64..20 { for row in [1u64, 2, 4] { o.adjust(row, true) } }
+    assert o == Options { minutes: 60, dots: 10, volume: 100 }
+    for _ in 0u64..20 { for row in [1u64, 2, 4] { o.adjust(row, false) } }
+    assert o == Options { minutes: 1, dots: 1, volume: 10 }
+    assert Options { minutes: 0, dots: 99, volume: 0 }.clean() == Options { minutes: 1, dots: 10, volume: 10 }
+}
+
+fn finish_with(o: Options, t: Hms) -> u32 {
+    let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: t }, options: o }
+    let _ = press(mut w, 6, T0, 0)
+    w.tick(T0 + t.to_ms())
+}
+
+test "the shortest session and tracking decide what counts" {
+    assert finish_with(Options { minutes: 25 }, Hms { m: 24, s: 55 }) == FX_ALARM
+    assert finish_with(Options { minutes: 25 }, Hms { m: 25 }) == FX_ALARM | FX_SESSION
+    assert finish_with(Options { minutes: 5 }, Hms { m: 5 }) == FX_ALARM | FX_SESSION
+    assert finish_with(Options { track: false }, Hms { h: 1 }) == FX_ALARM
+    assert help_line(Options { minutes: 25 }, 1) == "of 25 minutes or more."
 }

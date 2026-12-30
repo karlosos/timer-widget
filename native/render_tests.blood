@@ -76,9 +76,21 @@ test "random clicks at random times never trap" {
     }
 }
 
-test "the help fits the display and every character has a glyph" {
-    for s in timer_widget.HELP {
-        assert text_width(timer_widget.assets.LABEL, s, 23.0) < 410.0
-        for i in 0..s.len() { assert find_glyph(timer_widget.assets.LABEL, s.byte(i)).is_some() }
+fn fits(s: str, size: f32, width: f32) -> bool {
+    for i in 0..s.len() { if find_glyph(timer_widget.assets.LABEL, s.byte(i)).is_none() { return false } }
+    text_width(timer_widget.assets.LABEL, s, size) < width
+}
+
+test "the help and options fit the display and every character has a glyph" {
+    for minutes in 1u32..=60 {
+        for track in [true, false] {
+            let o = timer_widget.Options { minutes, track }
+            for i in 0u64..3 { assert fits(timer_widget.help_line(o, i), 23.0, 410.0) }
+            assert fits(o.value(1), 21.0, 88.0)
+        }
+    }
+    for row in 0u64..timer_widget.OPTION_ROWS {
+        assert fits(timer_widget.option_label(row), 21.0, 236.0)
+        assert fits(timer_widget.Options {}.value(row), 21.0, 88.0)
     }
 }
