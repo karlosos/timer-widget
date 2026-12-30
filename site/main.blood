@@ -4,46 +4,107 @@ namespace timer_site
 
 const DIST: str = "dist"
 const SOURCE: str = "https://github.com/karlosos/timer-widget"
+/// The version in `native/package.blood`; the build stops when its downloads are missing.
+const VERSION: str = "0.1.0"
+const DOWNLOADS: str = "static/downloads"
 
-/// A drawn button's place in the widget's 521 by 580 design space: `button_rect` in
+/// A drawn button's place in the widget's 521 by 580 design space: `button_rect` and `hit` in
 /// `native/widget.blood`.
 @derive(Copy)
-struct Spot { x: f32, y: f32, w: f32 }
+struct Spot { x: f32, y: f32, w: f32, h: f32 = 93.0 }
 
-struct Key { label: str, spot: Spot }
+/// `id` is the number `Widget.click` takes.
+struct Key { id: u64, label: str, spot: Spot }
 
 fn keys() -> Vec<Key> {
     [
-        Key { label: "Add 1 hour", spot: Spot { x: 37.0, y: 326.0, w: 93.0 } }
-        Key { label: "Add 5 minutes", spot: Spot { x: 155.0, y: 326.0, w: 93.0 } }
-        Key { label: "Add 1 minute", spot: Spot { x: 273.0, y: 326.0, w: 93.0 } }
-        Key { label: "Add 5 seconds", spot: Spot { x: 391.0, y: 326.0, w: 93.0 } }
-        Key { label: "Switch between clock and countdown", spot: Spot { x: 37.0, y: 445.0, w: 93.0 } }
-        Key { label: "Reset", spot: Spot { x: 155.0, y: 445.0, w: 93.0 } }
-        Key { label: "Start or stop", spot: Spot { x: 273.0, y: 445.0, w: 211.0 } }
+        Key { id: 0, label: "Add 1 hour", spot: Spot { x: 37.0, y: 326.0, w: 93.0 } }
+        Key { id: 1, label: "Add 5 minutes", spot: Spot { x: 155.0, y: 326.0, w: 93.0 } }
+        Key { id: 2, label: "Add 1 minute", spot: Spot { x: 273.0, y: 326.0, w: 93.0 } }
+        Key { id: 3, label: "Add 5 seconds", spot: Spot { x: 391.0, y: 326.0, w: 93.0 } }
+        Key { id: 4, label: "Switch between clock and countdown", spot: Spot { x: 37.0, y: 445.0, w: 93.0 } }
+        Key { id: 5, label: "Reset", spot: Spot { x: 155.0, y: 445.0, w: 93.0 } }
+        Key { id: 6, label: "Start or stop", spot: Spot { x: 273.0, y: 445.0, w: 211.0 } }
+        Key { id: 11, label: "What the dots mean", spot: Spot { x: 81.0, y: 7.0, w: 24.0, h: 24.0 } }
     ]
 }
 
-fn key_button(k: Key, i: u64) -> html.Html {
+fn key_button(k: Key) -> html.Html {
     let place = html.Style.new()
         .set("left", html.Css.Value.percent(k.spot.x / 5.21))
         .set("top", html.Css.Value.percent(k.spot.y / 5.8))
         .set("width", html.Css.Value.percent(k.spot.w / 5.21))
-        .set("height", html.Css.Value.percent(93.0 / 5.8))
-    let attrs = html.Attrs.new().data("button", "$i").aria("label", k.label).style(place)
+        .set("height", html.Css.Value.percent(k.spot.h / 5.8))
+    let attrs = html.Attrs.new().data("button", "${k.id}").aria("label", k.label).style(place)
     html"<button $attrs></button>"
 }
 
-fn feature(name: str, how: str) -> html.Html { html"<div><dt>$name</dt><dd>$how</dd></div>" }
+/// A card with a small display: hours and minutes, then seconds, then the counting arrow.
+fn mode_card(time: str, seconds: str, arrow: str, name: str, how: str) -> html.Html {
+    html"""
+<li class="card">
+<div class="lcd" aria-hidden="true"><span class="digits">$time</span><span class="seconds"><i>$arrow</i>$seconds</span></div>
+<h3>$name</h3>
+<p>$how</p>
+</li>
+"""
+}
 
-fn page() -> html.Html fails { html.Error } {
-    let buttons = html.each_indexed(keys(), key_button)
-    let features = html.Html.concat([
-        feature("Count down", "Add time with 1 H, 5 M, 1 M and 5 S, then press ST/SP.")
-        feature("Count up", "At zero, ST/SP starts the stopwatch.")
-        feature("Tell the time", "Hold ST/SP for a second to see the clock.")
+struct Download { file: str, name: str, about: str, bytes: u64 }
+
+fn downloads() -> Vec<Download> {
+    [
+        Download {
+            file: "timer-widget_${VERSION}_amd64.deb"
+            name: "Debian and Ubuntu"
+            about: "A .deb for Ubuntu 22.04, Debian 12 and newer. Adds the timer to your app menu."
+            bytes: 0
+        }
+        Download {
+            file: "timer-widget-$VERSION-linux-x86_64.tar.gz"
+            name: "Other distributions"
+            about: "A .tar.gz with one program in it. Unpack it and run timer-widget."
+            bytes: 0
+        }
+    ]
+}
+
+fn kilobytes(d: Download) -> u64 { (d.bytes + 512) / 1024 }
+
+fn download_card(d: Download) -> html.Html fails { html.Error } {
+    let url = html.Url.parse("downloads/${d.file}")?
+    let kb = kilobytes(d)
+    html"""
+<li class="card">
+<h3>${d.name}</h3>
+<p>${d.about}</p>
+<a class="pill" href="$url" download>Download <span>$kb KB</span></a>
+</li>
+"""
+}
+
+fn link_item(name: str, to: str, about: str) -> html.Html fails { html.Error } {
+    let url = html.Url.parse(to)?
+    html"<li><a href=\"$url\">$name</a> $about</li>"
+}
+
+fn page(files: [Download]) -> html.Html fails { html.Error } {
+    let buttons = html.each(keys(), key_button)
+    let modes = html.Html.concat([
+        mode_card("0:25", "00", "▼", "Count down", "Add time with 1 H, 5 M, 1 M and 5 S, then press ST/SP. The alarm rings at zero.")
+        mode_card("0:03", "12", "▲", "Count up", "Press ST/SP at zero to start the stopwatch. It also starts after the alarm, so you know how long ago it rang.")
+        mode_card("13:05", "09", "", "Tell the time", "Hold ST/SP for a second to see the clock. Hold it again to go back.")
     ])
-    let source = html.Url.parse(SOURCE)?
+    let cards = html.each(files, download_card)?
+    let links = html.Html.concat([
+        link_item("Source code on GitHub", SOURCE, "")?
+        link_item("Report a problem", "$SOURCE/issues", "")?
+    ])
+    let thanks = html.Html.concat([
+        link_item("Keshikan", "https://www.keshikan.net/fonts-e.html", "for DSEG, the font on the display")?
+        link_item("Noto", "https://fonts.google.com/noto", "for the lettering on the buttons")?
+        link_item("Blood", "https://github.com/anomalyco/blood", "for the language behind the timer and this page")?
+    ])
     html.strict"""
 <!DOCTYPE html>
 <html lang="en">
@@ -52,26 +113,60 @@ fn page() -> html.Html fails { html.Error } {
 <meta name="viewport" content="width=device-width">
 <title>Timer Widget</title>
 <meta name="description" content="A countdown, stopwatch and clock for your desktop. Try it in the browser.">
+<meta name="theme-color" content="#f7f7f6">
 <link rel="icon" type="image/png" href="icon-64.png">
 <link rel="apple-touch-icon" href="icon-256.png">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="preview.js"></script>
 </head>
 <body>
-<main>
+<header class="wrap">
+<a class="brand" href="#top"><img src="icon-256.png" alt="" width="36" height="36">Timer Widget</a>
+<nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a class="pill" href="#downloads">Download</a></nav>
+</header>
+<main id="top">
+<section class="hero wrap">
+<h1>The kitchen timer, for your desktop.</h1>
+<p class="lead">Counts down, counts up and tells the time. This one works, so press the buttons.</p>
+<p class="get"><a class="pill accent" href="#downloads">Download for Linux</a><span>Version $VERSION</span></p>
+</section>
+<div class="stage">
 <div class="preview" data-wasm="timer/timer.wasm" data-sounds="timer">
 <canvas role="img" aria-label="Timer Widget, a pocket timer you can click"></canvas>
 $buttons
 <p class="failed" hidden>The preview could not start in this browser.</p>
 </div>
-<div class="copy">
-<img src="icon-256.png" alt="" width="88" height="88">
-<h1>Timer Widget</h1>
-<p class="lead">A pocket timer for your desktop. This one works, so press the buttons.</p>
-<dl>$features</dl>
-<p><a href="$source">Get the source on GitHub</a></p>
 </div>
+<section id="modes" class="wrap">
+<h2>One display, three jobs.</h2>
+<ul class="cards three">$modes</ul>
+</section>
+<section id="sessions" class="wrap split">
+<div>
+<h2>Each dot is a session you finished.</h2>
+<p>Let a countdown of 15 minutes or more run to zero, and a dot on the display fills in. It shows how many stretches of work you got through today.</p>
+<ul class="rules">
+<li>Shorter countdowns, and ones you reset, don't count.</li>
+<li>The length you set before pressing ST/SP decides. Time you add later doesn't.</li>
+<li>After five, new dots keep appearing.</li>
+<li>They clear every day at midnight UTC.</li>
+</ul>
+<p class="hint">Forgot what they mean? Press the small <b>?</b> at the top left of the timer.</p>
+</div>
+<div class="lcd dots" role="img" aria-label="A display with three of five dots filled in"><i></i><i></i><i></i><i class="open"></i><i class="open"></i></div>
+</section>
+<section id="downloads" class="wrap">
+<h2>Download version $VERSION.</h2>
+<ul class="cards two">$cards</ul>
+<p class="note">Needs a 64-bit Intel or AMD processor from about 2013 or newer, and an X11 desktop or Wayland with XWayland. <a href="downloads/SHA256SUMS">SHA-256 checksums</a></p>
+</section>
 </main>
+<footer>
+<div class="wrap split">
+<div><h2>Links</h2><ul>$links</ul></div>
+<div><h2>Special thanks</h2><ul>$thanks</ul></div>
+</div>
+</footer>
 </body>
 </html>
 """?
@@ -87,8 +182,10 @@ fn copy_dir(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 fn build() needs { std.sys.Fs } fails { std.sys.IoError, html.Error } {
+    let files = downloads()
+    for i in 0..files.len() { files[i].bytes = std.sys.Fs.read(std.path.join(DOWNLOADS, files[i].file))?.len() }
     copy_dir("static", DIST)?
-    std.sys.write_text(std.path.join(DIST, "index.html"), page()?.as_str())?
+    std.sys.write_text(std.path.join(DIST, "index.html"), page(files.view_of())?.as_str())?
 }
 
 layer Site: http.App needs { std.sys.Fs } {
@@ -104,7 +201,7 @@ pub fn main() -> u8 fails { http.RouteConflict } {
     provide { std.sys.Host } {
         try { build()? } catch {
             std.sys.IoError { path, .. } => {
-                std.sys.Stdio.eprintln("timer-site: cannot read or write $path (run it from site/)")
+                std.sys.Stdio.eprintln("timer-site: cannot read or write $path (run native/build.sh first, then this from site/)")
                 return 1
             }
             e => {
@@ -129,9 +226,17 @@ pub fn main() -> u8 fails { http.RouteConflict } {
     }
 }
 
-test "the page holds the preview and its seven buttons" {
-    let out = page()?.into_str()
+test "the page holds the preview and its eight buttons" {
+    let out = page(downloads().view_of())?.into_str()
     assert out.contains("timer/timer.wasm")
-    assert out.split("<button ").len() == 8
+    assert out.split("<button ").len() == 9
     assert !out.contains("about:invalid")
+}
+
+test "every download is linked with its size" {
+    let files = downloads()
+    files[0].bytes = 200 * 1024
+    let out = page(files.view_of())?.into_str()
+    for f in files { assert out.contains("href=\"downloads/${f.file}\"") }
+    assert out.contains("200 KB")
 }

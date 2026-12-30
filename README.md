@@ -25,7 +25,7 @@ blood run                  # writes the static site to site/dist
 blood run -- serve 8080    # also serves it at http://localhost:8080
 ```
 
-`native/build.sh` refreshes the preview in `site/static/timer/` and rebuilds the site.
+`native/build.sh` refreshes the preview in `site/static/timer/`, packs the downloads into `site/static/downloads/` with `native/package.sh`, and rebuilds the site. The downloads are not in git, so run it before building the site from a fresh checkout. To release a new version, change it in both `native/package.blood` and `site/main.blood`.
 
 ## Icon
 
@@ -50,7 +50,7 @@ python3 native/tools/gen_assets.py && native/build.sh
 - When the timer is set to a different value using "1H", "5M", "1M" and "5S" buttons then after clicking "ST/SP" button it will start the countdown.
 - Every half a second there is a blinking indication. It will be arrow down for a countdown and arrow up for the stopwatch.
 - When the countdown reaches 00:00:00 it will start the stopwatch. The stopwatch will be blinking (entire clock). For one minute there will be alarm sound or until the user clicks "ST/SP" button. That click only silences the alarm; the stopwatch keeps counting.
-- A finished countdown of 15 minutes or more counts as a session.
+- A finished countdown of 15 minutes or more counts as a session. Each one fills a dot on the display; the "?" at the top left explains them.
 
 ## TODO:
 
