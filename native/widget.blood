@@ -33,6 +33,9 @@ pub const HIT_OPTIONS: u32 = 12
 pub const HIT_LESS: u32 = 20
 
 const LONG_PRESS_MS: i64 = 1000
+/// The release sound starts at least this long after the push sound, or a quick click's two sounds
+/// run into one.
+const CLICK_GAP_MS: i64 = 150
 const RING_MS: i64 = 60000
 /// The alarm sound lasts 2.7 seconds.
 const RING_EVERY_MS: i64 = 3000
@@ -334,6 +337,8 @@ pub struct Widget {
     pub hover: u32 = HIT_NONE
     pub pressed: u32 = HIT_NONE
     pub pressed_at: i64 = 0
+    /// When the release sound of a quick click is due, or 0.
+    pub release_due: i64 = 0
     /// Still waiting to become a long press; leaving the button ends the wait.
     pub holding: bool = false
     /// The press became a long one, so its release is not a click.
@@ -345,6 +350,10 @@ pub struct Widget {
 /// a long press.
 pub fn Widget.tick(mut w: Widget, now: i64) -> u32 {
     let fx: u32 = 0
+    if w.release_due != 0 && now >= w.release_due {
+        w.release_due = 0
+        fx |= FX_RELEASE
+    }
     if w.countdown.running && w.countdown.ends <= now {
         let t = w.countdown.initial
         w.finished = t
@@ -411,6 +420,8 @@ pub fn Widget.pointer_down(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
     w.pressed = h
     if h < HIT_MINIMIZE {
         w.pressed_at = now
+        // Clicking faster than the sounds: this push replaces the release still to come.
+        w.release_due = 0
         w.holding = true
         w.was_long = false
         fx |= FX_PUSH
@@ -425,7 +436,10 @@ pub fn Widget.pointer_up(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
     w.pressed = HIT_NONE
     w.holding = false
     w.settle(now)
-    if w.hover < HIT_MINIMIZE { fx |= FX_RELEASE }
+    if w.hover < HIT_MINIMIZE {
+        let due = w.pressed_at + CLICK_GAP_MS
+        if now >= due { fx |= FX_RELEASE } else { w.release_due = due }
+    }
     if h != w.hover || h == HIT_NONE { return fx }
     if h == HIT_CLOSE { return fx | FX_CLOSE }
     if h == HIT_MINIMIZE { return fx | FX_MINIMIZE }
@@ -553,6 +567,7 @@ pub fn Widget.view(w: Widget, now: i64, clock: Hms, sessions: u32) -> View {
 
 /// How long the host may sleep before the next tick, in milliseconds.
 pub fn Widget.wait_ms(w: Widget, now: i64) -> i64 {
+    if w.release_due != 0 { return std.num.clamp(w.release_due - now, 1, 16) }
     for c in w.caps { if now < c.start + c.length { return 16 } }
     if w.holding || w.stopwatch.running || w.countdown.running { 50 } else { 200 }
 }

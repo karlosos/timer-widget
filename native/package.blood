@@ -1,6 +1,6 @@
 Package {
     name: "timer_widget"
-    version: "0.1.0"
+    version: "0.1.1"
     entry: "timer_widget.main"
     deps: []
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
