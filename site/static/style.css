@@ -88,6 +88,20 @@ header {
 header a {
   text-decoration: none;
 }
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.by {
+  /* Puts the smaller text on the name's baseline. */
+  padding-top: 2px;
+  color: var(--soft);
+  font-size: 16px;
+}
+.by a:hover {
+  text-decoration: underline;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -395,6 +409,19 @@ footer a {
   .two,
   .split {
     grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 759px) {
+  .title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  /* Lines up with the name, past the icon. */
+  .by {
+    margin: -8px 0 0 44px;
+    padding-top: 0;
+    font-size: 14px;
   }
 }
 @media (max-width: 560px) {

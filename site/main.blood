@@ -359,7 +359,10 @@ $address
 </head>
 <body>
 <header class="wrap">
+<div class="title">
 <a class="brand" href="#top"><img src="icon-64.png" srcset="icon-64.png 1x, icon-256.png 2x" alt="" width="36" height="36">Timer Widget</a>
+<span class="by">by <a rel="author" href="$AUTHOR_URL">@karlosos</a></span>
+</div>
 <nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a href="#changelog">Changelog</a><a class="pill" href="#downloads">Download</a></nav>
 </header>
 <main id="top">
