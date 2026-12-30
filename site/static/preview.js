@@ -8,6 +8,8 @@ const OPTIONS_KEY = "timerOptions";
 // The order tw_option and tw_set_options use.
 const OPTIONS = ["track", "minutes", "dots", "sound", "volume"];
 const WIDGET_BYTES = 1024;
+// Seconds; CLICK_GAP_MS in native/widget.blood.
+const CLICK_GAP = 0.15;
 
 async function startPreview(root) {
   const canvas = root.querySelector("canvas");
@@ -193,6 +195,7 @@ function sounds(dir) {
   let ctx;
   let playing;
   const cache = new Map();
+  let pushedAt = -1;
   const load = (c, name) => {
     let buffer = cache.get(name);
     if (!buffer) {
@@ -201,21 +204,27 @@ function sounds(dir) {
     }
     return buffer;
   };
+  // One after another, so sounds start in order even while the first ones still load.
+  let queue = Promise.resolve();
+  const start = async (name, volume) => {
+    ctx ??= new AudioContext();
+    const buffer = await load(ctx, name);
+    if (ctx.state !== "running") await ctx.resume();
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = volume / 100;
+    source.connect(gain).connect(ctx.destination);
+    // The first click also wakes the audio, which can make its two sounds ready together.
+    const at = name === "release" ? Math.max(ctx.currentTime, pushedAt + CLICK_GAP) : ctx.currentTime;
+    if (name === "push-down") pushedAt = at;
+    source.start(at);
+    if (name === "alarm") playing = source;
+  };
   return {
     // Browsers allow sound only after a click, which is when the first one plays.
-    async play(name, volume) {
-      try {
-        ctx ??= new AudioContext();
-        const source = ctx.createBufferSource();
-        source.buffer = await load(ctx, name);
-        const gain = ctx.createGain();
-        gain.gain.value = volume / 100;
-        source.connect(gain).connect(ctx.destination);
-        source.start();
-        if (name === "alarm") playing = source;
-      } catch (e) {
-        console.warn("timer preview: no sound", e);
-      }
+    play(name, volume) {
+      queue = queue.then(() => start(name, volume)).catch((e) => console.warn("timer preview: no sound", e));
     },
     /** Cuts the alarm short. */
     stop() {

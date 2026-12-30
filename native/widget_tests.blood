@@ -11,6 +11,12 @@ fn press(mut w: Widget, i: u64, now: i64, held: i64) -> u32 {
     down | long | w.pointer_up(x, y, now + held)
 }
 
+/// A quick click, up to its release sound.
+fn tap(mut w: Widget, i: u64, now: i64) {
+    let _ = press(mut w, i, now, 0)
+    assert w.tick(now + CLICK_GAP_MS) & FX_RELEASE != 0
+}
+
 fn shown(w: Widget, now: i64) -> Hms { w.view(now, Hms { h: 13, m: 5, s: 9 }, 0).time }
 
 test "stopwatch runs, pauses on whole seconds and resets" {
@@ -37,7 +43,7 @@ test "time buttons set a countdown that pauses, extends and ends" {
     let _ = press(mut w, 6, T0 + 5_000, 0)
     let _ = press(mut w, 2, T0 + 9_000, 0)
     assert shown(w, T0 + 9_000) == Hms { m: 6 }
-    let _ = press(mut w, 6, T0 + 10_000, 0)
+    tap(mut w, 6, T0 + 10_000)
     assert w.tick(T0 + 369_999) == 0
     assert w.tick(T0 + 370_000) == FX_ALARM
     assert w.mode == MODE_STOPWATCH
@@ -47,7 +53,7 @@ test "time buttons set a countdown that pauses, extends and ends" {
 
 fn finish(t: Hms) -> u32 {
     let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: t } }
-    let _ = press(mut w, 6, T0, 0)
+    tap(mut w, 6, T0)
     let fx = w.tick(T0 + t.to_ms())
     assert w.finished == t
     fx
@@ -61,7 +67,7 @@ test "countdowns of 15 minutes or more count as sessions" {
 
 fn ringing() -> Widget {
     let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: Hms { s: 5 } } }
-    let _ = press(mut w, 6, T0 - 5_000, 0)
+    tap(mut w, 6, T0 - 5_000)
     assert w.tick(T0) == FX_ALARM
     w
 }
@@ -81,6 +87,7 @@ test "the alarm repeats and blinks for a minute" {
 test "ST/SP silences the alarm and keeps counting; RESET clears both" {
     let w = ringing()
     assert press(mut w, 6, T0 + 2_000, 0) & FX_HUSH != 0
+    assert w.tick(T0 + 2_000 + CLICK_GAP_MS) == FX_RELEASE
     assert w.stopwatch.running
     assert w.view(T0 + 2_700, Hms {}, 0).lit
     assert w.tick(T0 + 9_000) == 0
@@ -161,7 +168,7 @@ test "a button or the alarm closes the help" {
     let _ = press(mut w, 3, T0, 0)
     assert w.panel == PANEL_NONE
     assert shown(w, T0) == Hms { s: 5 }
-    let _ = press(mut w, 6, T0, 0)
+    tap(mut w, 6, T0)
     let _ = click_help(mut w, T0 + 1_000)
     assert w.tick(T0 + 5_000) == FX_ALARM
     assert w.panel == PANEL_NONE
@@ -211,7 +218,7 @@ test "settings stop at their limits" {
 
 fn finish_with(o: Options, t: Hms) -> u32 {
     let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: t }, options: o }
-    let _ = press(mut w, 6, T0, 0)
+    tap(mut w, 6, T0)
     w.tick(T0 + t.to_ms())
 }
 
@@ -221,4 +228,22 @@ test "the shortest session and tracking decide what counts" {
     assert finish_with(Options { minutes: 5 }, Hms { m: 5 }) == FX_ALARM | FX_SESSION
     assert finish_with(Options { track: false }, Hms { h: 1 }) == FX_ALARM
     assert help_line(Options { minutes: 25 }, 1) == "of 25 minutes or more."
+}
+
+test "a quick click's release sound waits its turn" {
+    let w = Widget {}
+    // Pressed and released at once, as a touchpad tap can be.
+    assert press(mut w, 0, T0, 0) == FX_PUSH
+    assert w.countdown.remaining(T0) == 3_600_000
+    assert w.tick(T0 + CLICK_GAP_MS - 1) == 0
+    assert w.wait_ms(T0 + CLICK_GAP_MS - 1) == 1
+    assert w.tick(T0 + CLICK_GAP_MS) == FX_RELEASE
+    assert w.tick(T0 + CLICK_GAP_MS + 1) == 0
+    // A slower press releases when the button does.
+    assert press(mut w, 0, T0 + 1_000, CLICK_GAP_MS) == FX_PUSH | FX_RELEASE
+    // A second click before the first one's release sound: click, click, release.
+    let _ = press(mut w, 0, T0 + 2_000, 40)
+    assert press(mut w, 0, T0 + 2_100, 40) == FX_PUSH
+    assert w.tick(T0 + 2_150) == 0
+    assert w.tick(T0 + 2_100 + CLICK_GAP_MS) == FX_RELEASE
 }
