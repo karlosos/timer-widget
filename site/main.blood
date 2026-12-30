@@ -58,12 +58,14 @@ fn key_button(k: Key) -> html.Html {
     html"<button $attrs></button>"
 }
 
-/// `time`, `seconds` and `arrow` are what its card's small display shows.
-struct Mode { name: str, how: str, time: str, seconds: str, arrow: str }
+/// `time`, `seconds` and `arrow` are what its card's small display shows until `static/demos.js` plays
+/// the animation named `demo`.
+struct Mode { demo: str, name: str, how: str, time: str, seconds: str, arrow: str }
 
 fn modes() -> Vec<Mode> {
     [
         Mode {
+            demo: "down"
             name: "Count down"
             how: "Add time with 1 H, 5 M, 1 M and 5 S, then press ST/SP. The alarm rings at zero."
             time: "0:25"
@@ -71,6 +73,7 @@ fn modes() -> Vec<Mode> {
             arrow: "▼"
         }
         Mode {
+            demo: "up"
             name: "Count up"
             how: "Press ST/SP at zero to start the stopwatch. It also starts after the alarm, so you know how long ago it rang."
             time: "0:03"
@@ -78,6 +81,7 @@ fn modes() -> Vec<Mode> {
             arrow: "▲"
         }
         Mode {
+            demo: "clock"
             name: "Tell the time"
             how: "Hold ST/SP for a second to see the clock. Hold it again to go back."
             time: "13:05"
@@ -87,10 +91,16 @@ fn modes() -> Vec<Mode> {
     ]
 }
 
+/// The digits of a display. `static/demos.js` finds its parts by their `data-` attributes.
+fn digits(time: str, seconds: str, arrow: str) -> html.Html {
+    html"<div class=\"time\" data-digits><span class=\"digits\" data-time>$time</span><span class=\"seconds\"><i data-arrow>$arrow</i><span data-seconds>$seconds</span></span></div>"
+}
+
 fn mode_card(m: Mode) -> html.Html {
+    let display = digits(m.time, m.seconds, m.arrow)
     html"""
 <li class="card">
-<div class="lcd" aria-hidden="true"><span class="digits">${m.time}</span><span class="seconds"><i>${m.arrow}</i>${m.seconds}</span></div>
+<div class="lcd" aria-hidden="true" data-demo="${m.demo}">$display</div>
 <h3>${m.name}</h3>
 <p>${m.how}</p>
 </li>
@@ -265,6 +275,7 @@ fn page(origin: str, files: [Download]) -> html.Html fails { html.Error } {
     let mode_cards = html.each(modes(), mode_card)
     let rules = html.each(session_rules(), { r => html"<li>$r</li>" })
     let answers = html.each(questions(), question_item)
+    let session = digits("0:25", "00", "▼")
     let address = address_tags(origin, files)?
     let cards = html.each(files, download_card)?
     let links = html.Html.concat([
@@ -296,6 +307,7 @@ $address
 <link rel="apple-touch-icon" href="icon-256.png">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="preview.js"></script>
+<script type="module" src="demos.js"></script>
 </head>
 <body>
 <header class="wrap">
@@ -327,7 +339,7 @@ $buttons
 <ul class="rules">$rules</ul>
 <p class="hint">Work differently? The options button next to the <b>?</b> sets the shortest session and the number of dots, or turns sessions off.</p>
 </div>
-<div class="lcd dots" role="img" aria-label="A display with three of five dots filled in"><i></i><i></i><i></i><i class="open"></i><i class="open"></i></div>
+<div class="lcd dots" role="img" aria-label="A 25-minute countdown reaches zero and fills the next of five dots" data-demo="dots">$session<div class="row" data-dots><i></i><i></i><i></i><i class="open"></i><i class="open"></i></div></div>
 </section>
 <section id="downloads" class="wrap">
 <h2>Download version $VERSION.</h2>
@@ -417,6 +429,12 @@ test "the page holds the preview and its buttons" {
     assert out.contains("timer/timer.wasm")
     assert out.split("<button ").len() == keys().len() + 1
     assert !out.contains("about:invalid")
+}
+
+test "the page and the script agree on the animations" {
+    let out = page("", downloads().view_of())?.into_str()
+    for m in modes() { assert out.contains("data-demo=\"${m.demo}\"") }
+    for part in ["data-time", "data-seconds", "data-arrow", "data-digits"] { assert out.split(part).len() == modes().len() + 2 }
 }
 
 test "every download is linked with its size" {

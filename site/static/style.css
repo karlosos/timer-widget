@@ -239,24 +239,24 @@ section[id] {
   background: var(--lcd);
   box-shadow: inset 0 3px 8px rgb(74 94 58 / 0.6);
 }
-.card .lcd {
+.time {
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 6px;
-  height: 124px;
-  padding-bottom: 40px;
-  margin-bottom: 20px;
   color: #000;
   font-family: "DSEG7", monospace;
+  font-size: 44px;
   line-height: 1;
 }
-.digits {
-  font-size: 44px;
+.card .lcd {
+  height: 124px;
+  padding-top: 40px;
+  margin-bottom: 20px;
 }
 .seconds {
   position: relative;
-  font-size: 22px;
+  font-size: 0.5em;
 }
 .seconds i {
   position: absolute;
@@ -285,23 +285,39 @@ section[id] {
 }
 .dots {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  gap: clamp(10px, 2vw, 18px);
+  gap: clamp(24px, 4vw, 36px);
   align-self: center;
   aspect-ratio: 449 / 246;
   border: 14px solid var(--plastic);
   border-radius: 40px;
 }
-.dots i {
-  width: clamp(28px, 4vw, 40px);
+.dots .time {
+  font-size: clamp(56px, 7vw, 76px);
+}
+.row {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 1.4vw, 14px);
+}
+.row i {
+  width: clamp(20px, 2.4vw, 26px);
   aspect-ratio: 1;
   border-radius: 50%;
   background: #000;
 }
-.dots .open {
-  border: 5px dotted #000;
+.row .open {
+  border: 3px dotted #000;
   background: none;
+}
+[data-playing] .row i:not(.open) {
+  animation: fill 350ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+@keyframes fill {
+  from {
+    scale: 0.3;
+  }
 }
 
 .answers li + li {
