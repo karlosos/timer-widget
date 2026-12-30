@@ -9,6 +9,7 @@ const TITLE: str = "Timer Widget: countdown timer and stopwatch for Linux"
 const DESCRIPTION: str = "A free desktop timer for Linux: countdown, stopwatch and clock in one small window. Try it in your browser, then download the .deb or .tar.gz."
 const LEAD: str = "Timer Widget is a countdown timer, stopwatch and clock for Linux. This one works, so press the buttons."
 const NEEDS: str = "Needs a 64-bit Intel or AMD processor from about 2013 or newer, and an X11 desktop or Wayland with XWayland."
+const AUTHOR_URL: str = "https://www.dzialowski.eu/"
 const SOURCE: str = "https://github.com/karlosos/timer-widget"
 /// The version in `native/package.blood`; the build stops when its downloads are missing.
 const VERSION: str = "0.1.0"
@@ -156,7 +157,7 @@ fn link_item(name: str, to: str, about: str) -> html.Html fails { html.Error } {
 struct Person {
     @std.Json(rename: "@type") kind: str = "Person"
     name: str = "Karol Działowski"
-    url: str = "https://www.dzialowski.eu/"
+    url: str = AUTHOR_URL
 }
 
 @derive(std.Json)
@@ -228,7 +229,7 @@ fn llms(origin: str, files: [Download]) -> str {
     for d in files { out.push("- [${d.name}](${base}downloads/${d.file}): ${d.about}\n") }
     out.push("\n## Questions\n")
     for q in questions() { out.push("\n### ${q.ask}\n\n${q.answer}\n") }
-    out.push("\n## Links\n\n- [Source code]($SOURCE)\n")
+    out.push("\n## Links\n\n- [Source code]($SOURCE)\n- [Built by Karol Działowski (@karlosos)]($AUTHOR_URL)\n")
     out.replace(" ", " ")
 }
 
@@ -326,6 +327,7 @@ $buttons
 <div><h2>Links</h2><ul>$links</ul></div>
 <div><h2>Special thanks</h2><ul>$thanks</ul></div>
 </div>
+<p class="credit wrap">Built by <a rel="author" href="$AUTHOR_URL">@karlosos</a></p>
 </footer>
 </body>
 </html>

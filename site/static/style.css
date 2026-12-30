@@ -342,6 +342,12 @@ footer ul {
 footer li + li {
   margin-top: 8px;
 }
+.credit {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid #d3d3d1;
+  color: var(--soft);
+}
 footer a {
   color: var(--ink);
 }
