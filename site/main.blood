@@ -1,0 +1,447 @@
+/// The landing page. `blood run` writes the static site to `dist/`; `blood run -- serve [PORT]`
+/// also serves it on this machine. Run it from this folder.
+namespace timer_site
+
+const DIST: str = "dist"
+/// The site's public address, without a slash at the end. If it is empty, the build leaves out what needs a full address: the canonical link, share tags and sitemap.
+const ORIGIN: str = "https://kitchen-timer.dzialowski.eu"
+const TITLE: str = "Timer Widget: countdown timer and stopwatch for Linux"
+const DESCRIPTION: str = "A free desktop timer for Linux: countdown, stopwatch and clock in one small window. Try it in your browser, then download the .deb or .tar.gz."
+const LEAD: str = "Timer Widget is a countdown timer, stopwatch and clock for Linux. This one works, so press the buttons."
+const NEEDS: str = "Needs a 64-bit Intel or AMD processor from about 2013 or newer, and an X11 desktop or Wayland with XWayland."
+const AUTHOR_URL: str = "https://www.dzialowski.eu/"
+const SOURCE: str = "https://github.com/karlosos/timer-widget"
+/// The version in `native/package.blood`; the build stops when its downloads are missing.
+const VERSION: str = "0.1.0"
+const DOWNLOADS: str = "static/downloads"
+
+/// A drawn button's place in the widget's 521 by 580 design space: `button_rect` and `hit` in
+/// `native/widget.blood`.
+@derive(Copy)
+struct Spot { x: f32, y: f32, w: f32, h: f32 = 93.0 }
+
+/// `id` is the number `Widget.click` takes.
+struct Key { id: u64, label: str, spot: Spot }
+
+fn keys() -> Vec<Key> {
+    let all = [
+        Key { id: 0, label: "Add 1 hour", spot: Spot { x: 37.0, y: 326.0, w: 93.0 } }
+        Key { id: 1, label: "Add 5 minutes", spot: Spot { x: 155.0, y: 326.0, w: 93.0 } }
+        Key { id: 2, label: "Add 1 minute", spot: Spot { x: 273.0, y: 326.0, w: 93.0 } }
+        Key { id: 3, label: "Add 5 seconds", spot: Spot { x: 391.0, y: 326.0, w: 93.0 } }
+        Key { id: 4, label: "Switch between clock and countdown", spot: Spot { x: 37.0, y: 445.0, w: 93.0 } }
+        Key { id: 5, label: "Reset", spot: Spot { x: 155.0, y: 445.0, w: 93.0 } }
+        Key { id: 6, label: "Start or stop", spot: Spot { x: 273.0, y: 445.0, w: 211.0 } }
+        Key { id: 11, label: "What the dots mean", spot: Spot { x: 81.0, y: 7.0, w: 24.0, h: 24.0 } }
+        Key { id: 12, label: "Options", spot: Spot { x: 113.0, y: 7.0, w: 24.0, h: 24.0 } }
+        Key { id: 20, label: "Count sessions on or off", spot: Spot { x: 354.0, y: 62.0, w: 60.0, h: 36.0 } }
+        Key { id: 26, label: "Sound on or off", spot: Spot { x: 354.0, y: 182.0, w: 60.0, h: 36.0 } }
+    ]
+    for (row, name) in [(1u64, "shortest session"), (2, "dots per day"), (4, "volume")] {
+        let y = 64.0 + 40.0 * row.to_f32()
+        all.push(Key { id: 20 + 2 * row, label: "Lower $name", spot: Spot { x: 308.0, y, w: 32.0, h: 32.0 } })
+        all.push(Key { id: 21 + 2 * row, label: "Raise $name", spot: Spot { x: 428.0, y, w: 32.0, h: 32.0 } })
+    }
+    all
+}
+
+fn key_button(k: Key) -> html.Html {
+    let place = html.Style.new()
+        .set("left", html.Css.Value.percent(k.spot.x / 5.21))
+        .set("top", html.Css.Value.percent(k.spot.y / 5.8))
+        .set("width", html.Css.Value.percent(k.spot.w / 5.21))
+        .set("height", html.Css.Value.percent(k.spot.h / 5.8))
+    // Ids from 20 are the open options' controls, which the script shows and hides.
+    let option = k.id >= 20
+    let attrs = html.Attrs.new().data("button", "${k.id}").aria("label", k.label).style(place)
+        .flag("data-option", option).flag("hidden", option)
+    html"<button $attrs></button>"
+}
+
+/// `time`, `seconds` and `arrow` are what its card's small display shows.
+struct Mode { name: str, how: str, time: str, seconds: str, arrow: str }
+
+fn modes() -> Vec<Mode> {
+    [
+        Mode {
+            name: "Count down"
+            how: "Add time with 1 H, 5 M, 1 M and 5 S, then press ST/SP. The alarm rings at zero."
+            time: "0:25"
+            seconds: "00"
+            arrow: "▼"
+        }
+        Mode {
+            name: "Count up"
+            how: "Press ST/SP at zero to start the stopwatch. It also starts after the alarm, so you know how long ago it rang."
+            time: "0:03"
+            seconds: "12"
+            arrow: "▲"
+        }
+        Mode {
+            name: "Tell the time"
+            how: "Hold ST/SP for a second to see the clock. Hold it again to go back."
+            time: "13:05"
+            seconds: "09"
+            arrow: ""
+        }
+    ]
+}
+
+fn mode_card(m: Mode) -> html.Html {
+    html"""
+<li class="card">
+<div class="lcd" aria-hidden="true"><span class="digits">${m.time}</span><span class="seconds"><i>${m.arrow}</i>${m.seconds}</span></div>
+<h3>${m.name}</h3>
+<p>${m.how}</p>
+</li>
+"""
+}
+
+struct Question { ask: str, answer: str }
+
+fn questions() -> Vec<Question> {
+    [
+        Question {
+            ask: "Can I use it as a Pomodoro timer?"
+            answer: "Yes. Press 5 M five times for 25 minutes, then ST/SP. Each one you finish fills a dot, and a 5-minute break doesn't, so the dots count your work."
+        }
+        Question {
+            ask: "Can I turn the sound off or down?"
+            answer: "Yes. Press the options button at the top left of the timer, next to the question mark. You can turn the sound off or change its volume there."
+        }
+        Question {
+            ask: "Does it work on Wayland?"
+            answer: "Yes, through XWayland, which most Wayland desktops include. It also works on X11."
+        }
+        Question {
+            ask: "How do I install the .deb?"
+            answer: "Open a terminal in your downloads folder and run: sudo apt install ./timer-widget_${VERSION}_amd64.deb"
+        }
+        Question {
+            ask: "Is there a Windows or Mac version?"
+            answer: "No, the app is only for Linux. The timer on this page works in a browser on any system."
+        }
+        Question {
+            ask: "Does it send my data anywhere?"
+            answer: "No. The app makes no network connections. It keeps your finished sessions and options in files on your computer."
+        }
+    ]
+}
+
+fn question_item(q: Question) -> html.Html { html"<li><h3>${q.ask}</h3><p>${q.answer}</p></li>" }
+
+struct Download { file: str, name: str, about: str, bytes: u64 }
+
+fn downloads() -> Vec<Download> {
+    [
+        Download {
+            file: "timer-widget_${VERSION}_amd64.deb"
+            name: "Debian and Ubuntu"
+            about: "A .deb for Ubuntu 22.04, Debian 12 and newer. Adds the timer to your app menu."
+            bytes: 0
+        }
+        Download {
+            file: "timer-widget-$VERSION-linux-x86_64.tar.gz"
+            name: "Other distributions"
+            about: "A .tar.gz with one program in it. Unpack it and run timer-widget."
+            bytes: 0
+        }
+    ]
+}
+
+fn kilobytes(d: Download) -> u64 { (d.bytes + 512) / 1024 }
+
+fn download_card(d: Download) -> html.Html fails { html.Error } {
+    let url = html.Url.parse("downloads/${d.file}")?
+    let kb = kilobytes(d)
+    html"""
+<li class="card">
+<h3>${d.name}</h3>
+<p>${d.about}</p>
+<a class="pill" href="$url" download>Download <span>$kb KB</span></a>
+</li>
+"""
+}
+
+fn link_item(name: str, to: str, about: str) -> html.Html fails { html.Error } {
+    let url = html.Url.parse(to)?
+    html"<li><a href=\"$url\">$name</a> $about</li>"
+}
+
+/// schema.org facts about the app, for search engines. They must match the page.
+@derive(std.Json)
+struct Person {
+    @std.Json(rename: "@type") kind: str = "Person"
+    name: str = "Karol Działowski"
+    url: str = AUTHOR_URL
+}
+
+@derive(std.Json)
+struct Offer {
+    @std.Json(rename: "@type") kind: str = "Offer"
+    price: str = "0"
+    @std.Json(rename: "priceCurrency") currency: str = "USD"
+}
+
+@derive(std.Json)
+struct App {
+    @std.Json(rename: "@context") context: str = "https://schema.org"
+    @std.Json(rename: "@type") kind: str = "SoftwareApplication"
+    name: str = "Timer Widget"
+    description: str = DESCRIPTION
+    @std.Json(rename: "applicationCategory") category: str = "UtilitiesApplication"
+    @std.Json(rename: "operatingSystem") system: str = "Linux"
+    @std.Json(rename: "softwareVersion") version: str = VERSION
+    url: str
+    image: str
+    @std.Json(rename: "downloadUrl") download: str
+    author: Person = Person {}
+    offers: Offer = Offer {}
+}
+
+/// The head's tags that need the site's full address.
+fn address_tags(origin: str, files: [Download]) -> html.Html fails { html.Error } {
+    if origin.is_empty() { return html.Html.empty() }
+    let home = html.Url.parse("$origin/")?
+    let picture = "$origin/share.jpg"
+    let app = App { url: "$origin/", image: picture.clone(), download: "$origin/downloads/${files[0].file}" }
+    let facts = html.build({ mut b => b.json_script("application/ld+json", app) })
+    html.strict"""
+<link rel="canonical" href="$home">
+<meta property="og:url" content="$home">
+<meta property="og:image" content="$picture">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Timer Widget set to 25 minutes, with three of five session dots filled in">
+<meta name="twitter:card" content="summary_large_image">
+$facts
+"""?
+}
+
+fn sitemap(origin: str) -> str {
+    """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url><loc>$origin/</loc></url>
+    </urlset>
+
+    """
+}
+
+fn robots(origin: str) -> str {
+    let out = "# Search engines and AI assistants are welcome\nUser-agent: *\nAllow: /\n"
+    if !origin.is_empty() { out.push("\nSitemap: $origin/sitemap.xml\n") }
+    out
+}
+
+/// The page as Markdown, for AI assistants and coding agents.
+fn llms(origin: str, files: [Download]) -> str {
+    let out = "# Timer Widget\n\n> $DESCRIPTION\n\nVersion $VERSION. $NEEDS\n\n## What it does\n\n"
+    for m in modes() { out.push("- ${m.name}: ${m.how}\n") }
+    out.push("\n## Sessions\n\n$SESSIONS\n\n")
+    for rule in session_rules() { out.push("- $rule\n") }
+    out.push("\n## Downloads\n\n")
+    let base = if origin.is_empty() { "" } else { "$origin/" }
+    for d in files { out.push("- [${d.name}](${base}downloads/${d.file}): ${d.about}\n") }
+    out.push("\n## Questions\n")
+    for q in questions() { out.push("\n### ${q.ask}\n\n${q.answer}\n") }
+    out.push("\n## Links\n\n- [Source code]($SOURCE)\n- [Built by Karol Działowski (@karlosos)]($AUTHOR_URL)\n")
+    out.replace(" ", " ")
+}
+
+const SESSIONS: str = "Let a countdown of 15 minutes or more run to zero, and a dot on the display fills in. It shows how many stretches of work you got through today."
+
+fn session_rules() -> Vec<str> {
+    [
+        "Shorter countdowns, and ones you reset, don't count."
+        "The length you set before pressing ST/SP decides. Time you add later doesn't."
+        "The empty dots are your goal for the day. After those, new ones keep appearing."
+        "They clear every day at midnight UTC."
+    ]
+}
+
+fn page(origin: str, files: [Download]) -> html.Html fails { html.Error } {
+    let buttons = html.each(keys(), key_button)
+    let mode_cards = html.each(modes(), mode_card)
+    let rules = html.each(session_rules(), { r => html"<li>$r</li>" })
+    let answers = html.each(questions(), question_item)
+    let address = address_tags(origin, files)?
+    let cards = html.each(files, download_card)?
+    let links = html.Html.concat([
+        link_item("Source code on GitHub", SOURCE, "")?
+        link_item("Report a problem", "$SOURCE/issues", "")?
+    ])
+    let thanks = html.Html.concat([
+        link_item("Keshikan", "https://www.keshikan.net/fonts-e.html", "for DSEG, the font on the display")?
+        link_item("Noto", "https://fonts.google.com/noto", "for the lettering on the buttons")?
+        link_item("Blood", "https://github.com/anomalyco/blood", "for the language behind the timer and this page")?
+    ])
+    html.strict"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>$TITLE</title>
+<meta name="description" content="$DESCRIPTION">
+<meta name="author" content="Karol Działowski">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Timer Widget">
+<meta property="og:title" content="$TITLE">
+<meta property="og:description" content="$DESCRIPTION">
+$address
+<link rel="alternate" type="text/markdown" href="llms.txt" title="This page as Markdown">
+<meta name="theme-color" content="#f7f7f6">
+<link rel="icon" type="image/png" href="icon-64.png">
+<link rel="apple-touch-icon" href="icon-256.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="preview.js"></script>
+</head>
+<body>
+<header class="wrap">
+<a class="brand" href="#top"><img src="icon-64.png" srcset="icon-64.png 1x, icon-256.png 2x" alt="" width="36" height="36">Timer Widget</a>
+<nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a class="pill" href="#downloads">Download</a></nav>
+</header>
+<main id="top">
+<section class="hero wrap">
+<h1>The kitchen timer, for your desktop.</h1>
+<p class="lead">$LEAD</p>
+<p class="get"><a class="pill accent" href="#downloads">Download for Linux</a><span>Version $VERSION</span></p>
+</section>
+<div class="stage">
+<div class="preview" data-wasm="timer/timer.wasm" data-sounds="timer">
+<canvas role="img" aria-label="Timer Widget, a pocket timer you can click"></canvas>
+$buttons
+<p class="unseen" role="status"></p>
+<p class="failed" hidden>The preview could not start in this browser.</p>
+</div>
+</div>
+<section id="modes" class="wrap">
+<h2>One display, three jobs.</h2>
+<ul class="cards three">$mode_cards</ul>
+</section>
+<section id="sessions" class="wrap split">
+<div>
+<h2>Each dot is a session you finished.</h2>
+<p>$SESSIONS</p>
+<ul class="rules">$rules</ul>
+<p class="hint">Work differently? The options button next to the <b>?</b> sets the shortest session and the number of dots, or turns sessions off.</p>
+</div>
+<div class="lcd dots" role="img" aria-label="A display with three of five dots filled in"><i></i><i></i><i></i><i class="open"></i><i class="open"></i></div>
+</section>
+<section id="downloads" class="wrap">
+<h2>Download version $VERSION.</h2>
+<ul class="cards two">$cards</ul>
+<p class="note">$NEEDS <a href="downloads/SHA256SUMS">SHA-256 checksums</a></p>
+</section>
+<section id="questions" class="wrap split">
+<h2>Questions and answers.</h2>
+<ul class="answers">$answers</ul>
+</section>
+</main>
+<footer>
+<div class="wrap split">
+<div><h2>Links</h2><ul>$links</ul></div>
+<div><h2>Special thanks</h2><ul>$thanks</ul></div>
+</div>
+<p class="credit wrap">Built by <a rel="author" href="$AUTHOR_URL">@karlosos</a></p>
+</footer>
+</body>
+</html>
+"""?
+}
+
+fn copy_dir(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    for e in std.sys.Fs.list(from)? {
+        let source = std.path.join(from, e.name)
+        let dest = std.path.join(to, e.name)
+        if e.kind is .Dir { copy_dir(source, dest)? } else { std.sys.Fs.write(dest, std.sys.Fs.read(source)?)? }
+    }
+}
+
+fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, html.Error } {
+    let files = downloads()
+    for i in 0..files.len() { files[i].bytes = std.sys.Fs.read(std.path.join(DOWNLOADS, files[i].file))?.len() }
+    copy_dir("static", DIST)?
+    std.sys.write_text(std.path.join(DIST, "index.html"), page(ORIGIN, files.view_of())?.as_str())?
+    std.sys.write_text(std.path.join(DIST, "llms.txt"), llms(ORIGIN, files.view_of()))?
+    std.sys.write_text(std.path.join(DIST, "robots.txt"), robots(ORIGIN))?
+    if ORIGIN.is_empty() {
+        std.sys.Stdio.eprintln("timer-site: ORIGIN is empty, so there is no canonical link, share picture or sitemap")
+    } else {
+        std.sys.write_text(std.path.join(DIST, "sitemap.xml"), sitemap(ORIGIN))?
+    }
+}
+
+layer Site: http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/*path", 0)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let path = std.text.from_utf8_slice(req.path()) ?? "/"
+        http.serve_file(std.path.OsPath.from_str(DIST), path, req)
+    }
+}
+
+pub fn main() -> u8 fails { http.RouteConflict } {
+    provide { std.sys.Host } {
+        try { build()? } catch {
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("timer-site: cannot read or write $path (run native/build.sh first, then this from site/)")
+                return 1
+            }
+            e => {
+                std.sys.Stdio.eprintln("timer-site: $e")
+                return 1
+            }
+        }
+        let args = std.os.args()
+        if args.is_empty() || args[0] != "serve" { return 0 }
+        let port = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 8080 } else { 8080 }
+        std.sys.Stdio.eprintln("http://localhost:$port")
+        provide { Site } {
+            try { http.serve(port.to_u16())? } catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("timer-site: cannot listen on port $port")
+                    return 1
+                }
+                _ => ?
+            }
+        }
+        0
+    }
+}
+
+test "the page holds the preview and its buttons" {
+    let out = page("", downloads().view_of())?.into_str()
+    assert out.contains("timer/timer.wasm")
+    assert out.split("<button ").len() == keys().len() + 1
+    assert !out.contains("about:invalid")
+}
+
+test "every download is linked with its size" {
+    let files = downloads()
+    files[0].bytes = 200 * 1024
+    let out = page("", files.view_of())?.into_str()
+    for f in files { assert out.contains("href=\"downloads/${f.file}\"") }
+    assert out.contains("200 KB")
+}
+
+test "tags with a full address appear only once the address is known" {
+    let files = downloads()
+    let without = page("", files.view_of())?.into_str()
+    assert !without.contains("canonical") && !without.contains("og:image")
+    assert !robots("").contains("Sitemap")
+    let out = page("https://example.com", files.view_of())?.into_str()
+    assert out.contains("<link rel=\"canonical\" href=\"https://example.com/\">")
+    assert out.contains("content=\"https://example.com/share.jpg\"")
+    assert out.contains("\"@type\":\"SoftwareApplication\"")
+    assert robots("https://example.com").contains("Sitemap: https://example.com/sitemap.xml")
+    assert sitemap("https://example.com").starts_with("<?xml")
+}
+
+test "the Markdown version has every answer and download" {
+    let out = llms("https://example.com", downloads().view_of())
+    for q in questions() { assert out.contains(q.ask) }
+    for d in downloads() { assert out.contains("(https://example.com/downloads/${d.file})") }
+}

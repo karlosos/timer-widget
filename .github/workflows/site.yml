@@ -1,0 +1,68 @@
+# Tests and builds the app and its website. On master, also publishes the site to Netlify.
+name: Site
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BLOOD_VERSION: 0.0.25
+  BLOOD_SHA256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Blood and libX11
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libx11-dev
+          archive=blood-$BLOOD_VERSION-linux-x86_64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$archive"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+
+      - name: Fetch the site's packages
+        working-directory: site
+        run: blood pkg fetch
+
+      - name: Test the app
+        working-directory: native
+        run: blood check && blood test
+
+      - name: Test the site
+        working-directory: site
+        run: blood check && blood test
+
+      - name: Build
+        run: native/build.sh
+
+      - name: Check that the app still runs on Ubuntu 22.04
+        run: |
+          newest=$(objdump -T native/timer_widget | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+          echo "Needs $newest"
+          test "$(printf '%s\n' "$newest" GLIBC_2.34 | sort -V | tail -1)" = GLIBC_2.34
+
+      - name: Publish to Netlify
+        if: github.ref == 'refs/heads/master'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: .github/deploy.sh

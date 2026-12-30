@@ -1,0 +1,224 @@
+namespace timer_widget
+
+const T0: i64 = 1_760_000_000_000
+
+fn press(mut w: Widget, i: u64, now: i64, held: i64) -> u32 {
+    let r = button_rect(i)
+    let x = r.x + r.w / 2.0
+    let y = r.y + r.h / 2.0
+    let down = w.pointer_down(x, y, now)
+    let long = w.tick(now + held)
+    down | long | w.pointer_up(x, y, now + held)
+}
+
+fn shown(w: Widget, now: i64) -> Hms { w.view(now, Hms { h: 13, m: 5, s: 9 }, 0).time }
+
+test "stopwatch runs, pauses on whole seconds and resets" {
+    let w = Widget {}
+    let _ = press(mut w, 6, T0, 0)
+    assert shown(w, T0 + 3_661_900) == Hms { h: 1, m: 1, s: 1 }
+    let _ = press(mut w, 6, T0 + 5_900, 0)
+    assert shown(w, T0 + 60_000) == Hms { s: 5 }
+    let _ = press(mut w, 6, T0 + 60_000, 0)
+    assert shown(w, T0 + 61_000) == Hms { s: 6 }
+    let _ = press(mut w, 5, T0 + 61_000, 0)
+    assert shown(w, T0 + 70_000) == Hms {}
+}
+
+test "time buttons set a countdown that pauses, extends and ends" {
+    let w = Widget {}
+    let _ = press(mut w, 1, T0, 0)
+    let _ = press(mut w, 3, T0, 0)
+    assert w.mode == MODE_COUNTDOWN
+    assert shown(w, T0) == Hms { m: 5, s: 5 }
+    let _ = press(mut w, 6, T0, 0)
+    let _ = press(mut w, 2, T0 + 1_000, 0)
+    assert shown(w, T0 + 5_000) == Hms { m: 5 }
+    let _ = press(mut w, 6, T0 + 5_000, 0)
+    let _ = press(mut w, 2, T0 + 9_000, 0)
+    assert shown(w, T0 + 9_000) == Hms { m: 6 }
+    let _ = press(mut w, 6, T0 + 10_000, 0)
+    assert w.tick(T0 + 369_999) == 0
+    assert w.tick(T0 + 370_000) == FX_ALARM
+    assert w.mode == MODE_STOPWATCH
+    assert w.stopwatch.running
+    assert shown(w, T0 + 375_000) == Hms { s: 5 }
+}
+
+fn finish(t: Hms) -> u32 {
+    let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: t } }
+    let _ = press(mut w, 6, T0, 0)
+    let fx = w.tick(T0 + t.to_ms())
+    assert w.finished == t
+    fx
+}
+
+test "countdowns of 15 minutes or more count as sessions" {
+    assert finish(Hms { m: 14, s: 55 }) == FX_ALARM
+    assert finish(Hms { m: 15 }) == FX_ALARM | FX_SESSION
+    assert finish(Hms { h: 1 }) == FX_ALARM | FX_SESSION
+}
+
+fn ringing() -> Widget {
+    let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: Hms { s: 5 } } }
+    let _ = press(mut w, 6, T0 - 5_000, 0)
+    assert w.tick(T0) == FX_ALARM
+    w
+}
+
+test "the alarm repeats and blinks for a minute" {
+    let w = ringing()
+    let rings: u64 = 1
+    for i in 1i64..=1200 { if w.tick(T0 + i * 50) & FX_ALARM != 0 { rings += 1 } }
+    assert rings == 20
+    assert !w.ringing
+    assert w.stopwatch.running
+    let b = ringing()
+    assert b.view(T0 + 400, Hms {}, 0).lit
+    assert !b.view(T0 + 700, Hms {}, 0).lit
+}
+
+test "ST/SP silences the alarm and keeps counting; RESET clears both" {
+    let w = ringing()
+    assert press(mut w, 6, T0 + 2_000, 0) & FX_HUSH != 0
+    assert w.stopwatch.running
+    assert w.view(T0 + 2_700, Hms {}, 0).lit
+    assert w.tick(T0 + 9_000) == 0
+    let _ = press(mut w, 6, T0 + 9_000, 0)
+    assert !w.stopwatch.running
+    let r = ringing()
+    assert press(mut r, 5, T0 + 2_000, 0) & FX_HUSH != 0
+    assert shown(r, T0 + 5_000) == Hms {}
+}
+
+test "holding ST/SP switches to the clock and back" {
+    let w = Widget {}
+    let fx = press(mut w, 6, T0, 1_000)
+    assert fx == FX_PUSH | FX_RELEASE
+    assert w.mode == MODE_CLOCK
+    assert !w.stopwatch.running
+    assert shown(w, T0 + 2_000) == Hms { h: 13, m: 5, s: 9 }
+    let _ = press(mut w, 6, T0 + 3_000, 1_000)
+    assert w.mode == MODE_STOPWATCH
+}
+
+test "an empty countdown starts the stopwatch" {
+    let w = Widget { mode: MODE_COUNTDOWN }
+    let _ = press(mut w, 6, T0, 0)
+    assert w.mode == MODE_STOPWATCH
+    assert w.stopwatch.running
+}
+
+test "releasing away from a button does not click it" {
+    let w = Widget {}
+    let _ = w.pointer_down(83.0, 372.0, T0)
+    let _ = w.pointer_up(200.0, 160.0, T0 + 50)
+    assert w.mode == MODE_STOPWATCH
+}
+
+test "window controls and drag" {
+    let w = Widget {}
+    assert w.pointer_down(200.0, 160.0, T0) == FX_DRAG
+    let _ = w.pointer_down(CLOSE_X, ICON_Y, T0)
+    assert w.pointer_up(CLOSE_X, ICON_Y, T0) == FX_CLOSE
+    let _ = w.pointer_down(MINIMIZE_X, ICON_Y, T0)
+    assert w.pointer_up(MINIMIZE_X, ICON_Y, T0) == FX_MINIMIZE
+    assert hit(1.0, 1.0) == HIT_NONE
+}
+
+test "caps settle at rest" {
+    let w = Widget {}
+    let _ = w.pointer_move(83.0, 372.0, T0)
+    assert w.wait_ms(T0) == 16
+    assert w.view(T0 + 250, Hms {}, 0).front[0] == -6.0
+    let _ = w.pointer_leave(T0 + 300)
+    assert w.view(T0 + 900, Hms {}, 0).front[0] == -4.0
+}
+
+fn click_help(mut w: Widget, now: i64) -> u32 {
+    let _ = w.pointer_down(HELP_X, ICON_Y, now)
+    w.pointer_up(HELP_X, ICON_Y, now)
+}
+
+test "the question mark explains the dots without touching the timer" {
+    let w = Widget {}
+    let _ = press(mut w, 6, T0, 0)
+    assert click_help(mut w, T0 + 1_000) == 0
+    let v = w.view(T0 + 2_000, Hms {}, 0)
+    assert v.panel == PANEL_HELP && !v.lit && !v.blink
+    assert v.time == Hms { s: 2 }
+    let _ = click_help(mut w, T0 + 3_000)
+    assert w.view(T0 + 3_000, Hms {}, 0).lit
+    // Also right after a long press.
+    let _ = press(mut w, 6, T0 + 4_000, 1_000)
+    let _ = click_help(mut w, T0 + 6_000)
+    assert w.panel == PANEL_HELP
+}
+
+test "a button or the alarm closes the help" {
+    let w = Widget {}
+    let _ = click_help(mut w, T0)
+    let _ = press(mut w, 3, T0, 0)
+    assert w.panel == PANEL_NONE
+    assert shown(w, T0) == Hms { s: 5 }
+    let _ = press(mut w, 6, T0, 0)
+    let _ = click_help(mut w, T0 + 1_000)
+    assert w.tick(T0 + 5_000) == FX_ALARM
+    assert w.panel == PANEL_NONE
+}
+
+/// Clicks the options button, or a row's `-` (0) or `+` (1).
+fn click_options(mut w: Widget, now: i64) -> u32 {
+    let _ = w.pointer_down(OPTIONS_X, ICON_Y, now)
+    w.pointer_up(OPTIONS_X, ICON_Y, now)
+}
+
+fn click_row(mut w: Widget, row: u64, side: u64) -> u32 {
+    let x = VALUE_X - 60.0 + 120.0 * side.to_f32()
+    let y = ROW_Y + ROW_H * row.to_f32()
+    assert w.pointer_down(x, y, T0) == 0
+    w.pointer_up(x, y, T0)
+}
+
+test "each options row changes its own setting" {
+    let w = Widget {}
+    assert click_options(mut w, T0) == 0
+    assert click_row(mut w, 1, 1) == FX_OPTIONS
+    assert click_row(mut w, 2, 0) == FX_OPTIONS
+    assert click_row(mut w, 4, 0) == FX_OPTIONS | FX_RELEASE
+    assert w.options == Options { minutes: 20, dots: 4, volume: 90 }
+    assert click_row(mut w, 3, 0) == FX_OPTIONS | FX_HUSH
+    // Without sound the volume does nothing.
+    assert click_row(mut w, 4, 0) == 0
+    assert click_row(mut w, 0, 1) == FX_OPTIONS
+    assert click_row(mut w, 2, 1) == 0
+    assert w.options == Options { track: false, minutes: 20, dots: 4, sound: false, volume: 90 }
+    assert w.panel == PANEL_OPTIONS
+    let _ = click_options(mut w, T0)
+    assert w.panel == PANEL_NONE
+    // The rows are gone: the display drags the window again.
+    assert w.pointer_down(VALUE_X + 60.0, ROW_Y, T0) == FX_DRAG
+}
+
+test "settings stop at their limits" {
+    let o = Options {}
+    for _ in 0u64..20 { for row in [1u64, 2, 4] { o.adjust(row, true) } }
+    assert o == Options { minutes: 60, dots: 10, volume: 100 }
+    for _ in 0u64..20 { for row in [1u64, 2, 4] { o.adjust(row, false) } }
+    assert o == Options { minutes: 1, dots: 1, volume: 10 }
+    assert Options { minutes: 0, dots: 99, volume: 0 }.clean() == Options { minutes: 1, dots: 10, volume: 10 }
+}
+
+fn finish_with(o: Options, t: Hms) -> u32 {
+    let w = Widget { mode: MODE_COUNTDOWN, countdown: Countdown { initial: t }, options: o }
+    let _ = press(mut w, 6, T0, 0)
+    w.tick(T0 + t.to_ms())
+}
+
+test "the shortest session and tracking decide what counts" {
+    assert finish_with(Options { minutes: 25 }, Hms { m: 24, s: 55 }) == FX_ALARM
+    assert finish_with(Options { minutes: 25 }, Hms { m: 25 }) == FX_ALARM | FX_SESSION
+    assert finish_with(Options { minutes: 5 }, Hms { m: 5 }) == FX_ALARM | FX_SESSION
+    assert finish_with(Options { track: false }, Hms { h: 1 }) == FX_ALARM
+    assert help_line(Options { minutes: 25 }, 1) == "of 25 minutes or more."
+}

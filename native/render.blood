@@ -1,0 +1,411 @@
+/// Software renderer for the widget: signed-distance shapes and glyph outlines, antialiased, into
+/// premultiplied `0xAARRGGBB` pixels. All coordinates are design points; `Frame` maps them to pixels.
+namespace timer_widget.render
+
+@derive(Copy)
+pub struct Frame { pub w: u64, pub h: u64, pub scale: f32 }
+
+pub fn Frame.new(scale: f32) -> Frame {
+    Frame {
+        w: std.f32.ceil(timer_widget.DESIGN_W * scale).to_u64()
+        h: std.f32.ceil(timer_widget.DESIGN_H * scale).to_u64()
+        scale
+    }
+}
+
+pub fn Frame.len(f: Frame) -> u64 { f.w * f.h }
+
+/// Channels are 0 to 255, `a` is 0 to 1.
+@derive(Copy)
+struct Ink { r: f32, g: f32, b: f32, a: f32 = 1.0 }
+
+fn Ink.with(c: Ink, a: f32) -> Ink { Ink { a: c.a * a, ..c } }
+
+fn Ink.lit(c: Ink, k: f32) -> Ink {
+    Ink { r: std.num.min(c.r * k, 255.0), g: std.num.min(c.g * k, 255.0), b: std.num.min(c.b * k, 255.0), a: c.a }
+}
+
+fn mix(a: Ink, b: Ink, t: f32) -> Ink {
+    Ink { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
+}
+
+const BLACK: Ink = Ink { r: 0.0, g: 0.0, b: 0.0 }
+const BODY: Ink = Ink { r: 217.0, g: 217.0, b: 217.0 }
+const BODY_BORDER: Ink = Ink { r: 153.0, g: 161.0, b: 175.0 }
+const NEUTRAL: Ink = Ink { r: 115.0, g: 115.0, b: 115.0 }
+const YELLOW: Ink = Ink { r: 240.0, g: 177.0, b: 0.0 }
+const RED: Ink = Ink { r: 193.0, g: 0.0, b: 7.0 }
+const LCD: Ink = Ink { r: 148.0, g: 173.0, b: 128.0 }
+const LCD_BORDER: Ink = Ink { r: 74.0, g: 87.0, b: 65.0, a: 0.25 }
+const LCD_SHADOW: Ink = Ink { r: 100.0, g: 120.0, b: 80.0, a: 0.7 }
+const EDGE_DARK: Ink = Ink { r: 102.0, g: 102.0, b: 102.0 }
+const EDGE_MID: Ink = Ink { r: 140.0, g: 140.0, b: 140.0 }
+const CAP: Ink = Ink { r: 195.0, g: 195.0, b: 195.0 }
+const CAP_TEXT: Ink = Ink { r: 99.0, g: 96.0, b: 96.0 }
+const START_EDGE_DARK: Ink = Ink { r: 145.0, g: 54.0, b: 8.0 }
+const START_EDGE_MID: Ink = Ink { r: 218.0, g: 80.0, b: 11.0 }
+const START_CAP: Ink = Ink { r: 241.0, g: 89.0, b: 24.0 }
+const START_TEXT: Ink = Ink { r: 255.0, g: 255.0, b: 255.0 }
+
+const DISPLAY: timer_widget.Rect = timer_widget.Rect { x: 37.0, y: 37.0, w: 449.0, h: 246.0 }
+const DISPLAY_CENTER_X: f32 = 261.5
+const DISPLAY_CENTER_Y: f32 = 160.0
+
+fn clamp01(x: f32) -> f32 { std.num.clamp(x, 0.0, 1.0) }
+
+/// Source-over of `c` onto one premultiplied pixel.
+fn blend(under: u32, c: Ink) -> u32 {
+    if c.a <= 0.0 { return under }
+    let keep = 1.0 - c.a
+    let a = c.a * 255.0 + (under >> 24).to_f32() * keep
+    let r = c.r * c.a + (under >> 16 & 255).to_f32() * keep
+    let g = c.g * c.a + (under >> 8 & 255).to_f32() * keep
+    let b = c.b * c.a + (under & 255).to_f32() * keep
+    (a + 0.5).to_u32() << 24 | (r + 0.5).to_u32() << 16 | (g + 0.5).to_u32() << 8 | (b + 0.5).to_u32()
+}
+
+/// Blends `shade(x, y)` onto every pixel of `area`, sampled at pixel centers.
+fn paint(mut px: [u32], f: Frame, area: timer_widget.Rect, shade: (f32, f32) -> Ink) {
+    let x0 = std.num.max(area.x * f.scale - 1.0, 0.0).to_u64()
+    let y0 = std.num.max(area.y * f.scale - 1.0, 0.0).to_u64()
+    let x1 = std.num.min(std.num.max((area.x + area.w) * f.scale + 2.0, 0.0).to_u64(), f.w)
+    let y1 = std.num.min(std.num.max((area.y + area.h) * f.scale + 2.0, 0.0).to_u64(), f.h)
+    for y in y0..y1 {
+        let dy = (y.to_f32() + 0.5) / f.scale
+        for x in x0..x1 {
+            let i = y * f.w + x
+            px[i] = blend(px[i], shade((x.to_f32() + 0.5) / f.scale, dy))
+        }
+    }
+}
+
+/// Turns a distance in points into pixel coverage.
+fn cover(f: Frame, d: f32) -> f32 { clamp01(0.5 - d * f.scale) }
+
+fn inset(r: timer_widget.Rect, by: f32) -> timer_widget.Rect {
+    timer_widget.Rect { x: r.x + by, y: r.y + by, w: r.w - 2.0 * by, h: r.h - 2.0 * by }
+}
+
+fn round_rect(mut px: [u32], f: Frame, r: timer_widget.Rect, radius: f32, c: Ink) {
+    paint(mut px, f, r, { x, y => c.with(cover(f, timer_widget.round_rect_distance(r, radius, x, y))) })
+}
+
+/// A `t`-thick line lying inside the rectangle's edge.
+fn round_border(mut px: [u32], f: Frame, r: timer_widget.Rect, radius: f32, t: f32, c: Ink) {
+    paint(mut px, f, r, { x, y =>
+        let d = timer_widget.round_rect_distance(r, radius, x, y)
+        c.with(clamp01(cover(f, d) - cover(f, d + t)))
+    })
+}
+
+fn circle(mut px: [u32], f: Frame, cx: f32, cy: f32, radius: f32, c: Ink) {
+    round_rect(mut px, f, timer_widget.Rect { x: cx - radius, y: cy - radius, w: 2.0 * radius, h: 2.0 * radius }, radius, c)
+}
+
+/// A round-capped line from `(x0, y0)` to `(x1, y1)`.
+fn line(mut px: [u32], f: Frame, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, c: Ink) {
+    let half = width / 2.0
+    let left = std.num.min(x0, x1) - half
+    let top = std.num.min(y0, y1) - half
+    let area = timer_widget.Rect { x: left, y: top, w: std.f32.abs(x1 - x0) + width, h: std.f32.abs(y1 - y0) + width }
+    let vx = x1 - x0
+    let vy = y1 - y0
+    let len2 = vx * vx + vy * vy
+    paint(mut px, f, area, { x, y =>
+        let t = clamp01(((x - x0) * vx + (y - y0) * vy) / len2)
+        let ex = x - x0 - t * vx
+        let ey = y - y0 - t * vy
+        c.with(cover(f, std.f32.sqrt(ex * ex + ey * ey) - half))
+    })
+}
+
+fn triangle(mut px: [u32], f: Frame, x: f32, y: f32, size: f32, up: bool, c: Ink) {
+    paint(mut px, f, timer_widget.Rect { x, y, w: size, h: size }, { sx, sy =>
+        let down = if up { sy - y } else { y + size - sy }
+        // Distance to the two slanted sides (slope 2) and to the base.
+        let side = (std.f32.abs(sx - x - size / 2.0) - down / 2.0) * 0.8944
+        c.with(cover(f, std.num.max(side, down - size)))
+    })
+}
+
+fn find_glyph(font: u8, ch: u8) -> Option<timer_widget.assets.Glyph> {
+    for g in timer_widget.assets.GLYPHS { if g.font == font && g.ch == ch { return .Some(g) } }
+    .None
+}
+
+fn text_width(font: u8, s: str, size: f32) -> f32 {
+    let w: f32 = 0.0
+    for i in 0..s.len() {
+        if find_glyph(font, s.byte(i)) is .Some(g) { w += g.advance.to_f32() * size / 1000.0 }
+    }
+    w
+}
+
+/// Draws `s` with its baseline starting at `(x, y)`.
+fn text(mut px: [u32], f: Frame, font: u8, s: str, x: f32, y: f32, size: f32, c: Ink) {
+    let pen = x
+    for i in 0..s.len() {
+        if find_glyph(font, s.byte(i)) is .Some(g) {
+            glyph(mut px, f, g, pen, y, size, c)
+            pen += g.advance.to_f32() * size / 1000.0
+        }
+    }
+}
+
+/// Signed area each pixel gains from the outline, summed along rows into coverage.
+struct Coverage { w: u64, h: u64, cells: Vec<f32> }
+
+fn glyph(mut px: [u32], f: Frame, g: timer_widget.assets.Glyph, x: f32, y: f32, size: f32, c: Ink) {
+    let k = size * f.scale / 1000.0
+    // The cell reaches from one em above the baseline to 0.3 em below, with a pixel to spare.
+    let left = std.f32.floor(x * f.scale) - 2.0
+    let top = std.f32.floor((y - size) * f.scale) - 2.0
+    let w = (g.advance.to_f32() * k).to_u64() + 6
+    let h = (size * f.scale * 1.3).to_u64() + 5
+    let cov = Coverage { w, h, cells: Vec.filled<f32>(w * h, 0.0) }
+    let ox = x * f.scale - left
+    let oy = y * f.scale - top
+    let at = g.start + 1
+    for _ in 0..timer_widget.assets.OUTLINES[g.start] {
+        let n = timer_widget.assets.OUTLINES[at].to_u64()
+        at += 1
+        let last = at + 2 * (n - 1)
+        let px0 = ox + timer_widget.assets.OUTLINES[last].to_f32() * k
+        let py0 = oy - timer_widget.assets.OUTLINES[last + 1].to_f32() * k
+        for j in 0..n {
+            let x1 = ox + timer_widget.assets.OUTLINES[at + 2 * j].to_f32() * k
+            let y1 = oy - timer_widget.assets.OUTLINES[at + 2 * j + 1].to_f32() * k
+            cov.edge(px0, py0, x1, y1)
+            px0 = x1
+            py0 = y1
+        }
+        at += 2 * n
+    }
+    for row in 0..h {
+        let sum: f32 = 0.0
+        let py = top + row.to_f32()
+        if py < 0.0 || py >= f.h.to_f32() { continue }
+        for col in 0..w {
+            sum += cov.cells[row * w + col]
+            let qx = left + col.to_f32()
+            if qx < 0.0 || qx >= f.w.to_f32() { continue }
+            let i = py.to_u64() * f.w + qx.to_u64()
+            px[i] = blend(px[i], c.with(clamp01(std.f32.abs(sum))))
+        }
+    }
+}
+
+/// Adds one outline edge, in cell coordinates.
+fn Coverage.edge(mut v: Coverage, ax: f32, ay: f32, bx: f32, by: f32) {
+    if ay == by { return }
+    let dir: f32 = if ay < by { 1.0 } else { -1.0 }
+    let (x0, y0, x1, y1) = if ay < by { (ax, ay, bx, by) } else { (bx, by, ax, ay) }
+    let slope = (x1 - x0) / (y1 - y0)
+    let x = x0
+    let end = std.num.min(std.f32.ceil(y1).to_u64(), v.h)
+    for row in y0.to_u64()..end {
+        let ry = row.to_f32()
+        let dy = std.num.min(ry + 1.0, y1) - std.num.max(ry, y0)
+        let next = x + slope * dy
+        v.span(row * v.w, std.num.min(x, next), std.num.max(x, next), dy * dir)
+        x = next
+    }
+}
+
+/// Spreads an edge crossing one row between `a` and `b` over the pixels it touches.
+fn Coverage.span(mut v: Coverage, row: u64, a: f32, b: f32, d: f32) {
+    let first = std.f32.floor(a)
+    let i = row + first.to_u64()
+    let cells = (std.f32.ceil(b) - first).to_u64()
+    if cells <= 1 {
+        let part = d * ((a + b) / 2.0 - first)
+        v.cells[i] += d - part
+        v.cells[i + 1] += part
+        return
+    }
+    // Coverage right of the edge grows quadratically in the end pixels and linearly between.
+    let s = 1.0 / (b - a)
+    let before: f32 = 0.0
+    for n in 0..=cells {
+        let edge = first + n.to_f32() + 1.0
+        let covered = if n == cells { 1.0 } else { area_until(a, b, s, edge) - area_until(a, b, s, edge - 1.0) }
+        v.cells[i + n] += d * (covered - before)
+        before = covered
+    }
+}
+
+/// Area under the ramp that climbs from 0 at `a` to 1 at `b`, up to `x`.
+fn area_until(a: f32, b: f32, s: f32, x: f32) -> f32 {
+    if x <= a { 0.0 } else if x >= b { (b - a) / 2.0 + x - b } else { (x - a) * (x - a) * s / 2.0 }
+}
+
+/// Everything that never changes: body, grip, display and unlit segments.
+pub fn base(mut px: [u32], f: Frame) {
+    for i in 0..f.len() { px[i] = 0 }
+    let body = timer_widget.Rect { x: 0.0, y: 0.0, w: timer_widget.DESIGN_W, h: timer_widget.DESIGN_H }
+    round_rect(mut px, f, body, 80.0, BODY)
+    round_border(mut px, f, body, 80.0, 1.0, BODY_BORDER)
+    for i in 0u64..24 {
+        let x = DISPLAY_CENTER_X + (i.to_f32() - 11.5) * 7.6
+        round_rect(mut px, f, timer_widget.Rect { x: x - 0.6, y: 12.0, w: 1.2, h: 14.0 }, 0.0, NEUTRAL)
+    }
+    grain(mut px, f, body)
+    round_rect(mut px, f, DISPLAY, 62.0, LCD)
+    let glass = inset(DISPLAY, 2.0)
+    paint(mut px, f, glass, { x, y =>
+        // `inset 0 4px 10px`: a Gaussian edge (sigma 5), close to a logistic curve.
+        let d = timer_widget.round_rect_distance(glass, 60.0, x, y - 4.0)
+        let shadow = 1.0 / (1.0 + std.f32.exp(-0.34 * d))
+        LCD_SHADOW.with(shadow * cover(f, timer_widget.round_rect_distance(glass, 60.0, x, y)))
+    })
+    round_border(mut px, f, DISPLAY, 62.0, 2.0, LCD_BORDER)
+    let unlit = BLACK.with(0.05)
+    digits(mut px, f, timer_widget.assets.GHOST, "88", "88", "88", unlit)
+    triangle(mut px, f, 400.5, 144.0, 8.0, true, unlit)
+}
+
+/// The plastic's faint noise: a four-level gray, the same every time. The web version's 4% looks
+/// this soft once its browser has scaled it down.
+fn grain(mut px: [u32], f: Frame, body: timer_widget.Rect) {
+    paint(mut px, f, body, { x, y =>
+        let level = speckle((x * f.scale).to_u32(), (y * f.scale).to_u32()) * 85.0
+        Ink { r: level, g: level, b: level, a: 0.025 * cover(f, timer_widget.round_rect_distance(body, 80.0, x, y)) }
+    })
+}
+
+@overflow(wrap)
+fn speckle(x: u32, y: u32) -> f32 {
+    let h = x * 374761393 + y * 668265263
+    let g = (h ^ h >> 13) * 1274126177
+    ((g ^ g >> 16) & 3).to_f32()
+}
+
+fn digits(mut px: [u32], f: Frame, font: u8, h: str, m: str, s: str, c: Ink) {
+    let big = 2.0 * 0.816 * 96.0
+    let left = DISPLAY_CENTER_X - (2.0 * big + 2.0 * 0.816 * 48.0 - 2.0) / 2.0
+    let baseline = DISPLAY_CENTER_Y + 48.0
+    text(mut px, f, font, h, left + big - text_width(font, h, 96.0), baseline, 96.0, c)
+    text(mut px, f, font, ":", left + big - 4.0, DISPLAY_CENTER_Y + 15.0, 30.0, c)
+    text(mut px, f, font, m, left + big - 2.0, baseline, 96.0, c)
+    text(mut px, f, font, s, left + 2.0 * big - 2.0, baseline, 48.0, c)
+}
+
+fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Draws the changing parts of `v` over a copy of `base`.
+pub fn view(mut px: [u32], f: Frame, v: timer_widget.View) {
+    if v.lit { digits(mut px, f, timer_widget.assets.LCD, "${v.time.h}", two(v.time.m), two(v.time.s), BLACK) }
+    if v.blink { triangle(mut px, f, 400.5, 144.0, 8.0, v.up, BLACK) }
+    if v.panel != timer_widget.PANEL_NONE {
+        // Hides the unlit segments, which would show through the text.
+        round_rect(mut px, f, inset(DISPLAY, 20.0), 42.0, LCD)
+    }
+    if v.panel == timer_widget.PANEL_HELP {
+        for i in 0u64..3 { centered(mut px, f, timer_widget.help_line(v.options, i), DISPLAY_CENTER_X, 120.0 + 34.0 * i.to_f32(), 23.0, BLACK) }
+    }
+    if v.panel == timer_widget.PANEL_OPTIONS {
+        for i in 0u64..timer_widget.OPTION_ROWS { option_row(mut px, f, v, i) }
+    } else if v.options.track {
+        sessions(mut px, f, v.sessions, v.options.dots)
+    }
+    // Fainter than the window controls until the pointer is on them.
+    let help = faint(v.panel == timer_widget.PANEL_HELP || v.hover == timer_widget.HIT_HELP)
+    text(mut px, f, timer_widget.assets.LABEL, "?", timer_widget.HELP_X - 4.7, timer_widget.ICON_Y + 7.0, 20.0, help)
+    let options = faint(v.panel == timer_widget.PANEL_OPTIONS || v.hover == timer_widget.HIT_OPTIONS)
+    slider(mut px, f, timer_widget.OPTIONS_X, timer_widget.ICON_Y - 4.0, 3.0, options)
+    slider(mut px, f, timer_widget.OPTIONS_X, timer_widget.ICON_Y + 4.0, -3.0, options)
+    let minimize = if v.hover == timer_widget.HIT_MINIMIZE { YELLOW } else { NEUTRAL }
+    let close = if v.hover == timer_widget.HIT_CLOSE { RED } else { NEUTRAL }
+    let y = timer_widget.ICON_Y
+    icon(mut px, f, timer_widget.MINIMIZE_X, minimize)
+    line(mut px, f, timer_widget.MINIMIZE_X - 4.0, y, timer_widget.MINIMIZE_X + 4.0, y, 2.0, minimize)
+    icon(mut px, f, timer_widget.CLOSE_X, close)
+    line(mut px, f, timer_widget.CLOSE_X - 3.0, y - 3.0, timer_widget.CLOSE_X + 3.0, y + 3.0, 2.0, close)
+    line(mut px, f, timer_widget.CLOSE_X - 3.0, y + 3.0, timer_widget.CLOSE_X + 3.0, y - 3.0, 2.0, close)
+    for i in 0u64..timer_widget.BUTTONS { button(mut px, f, i, v.front[i], v.shadow[i], v.hover == i.to_u32()) }
+}
+
+fn faint(on: bool) -> Ink { if on { NEUTRAL } else { NEUTRAL.with(0.5) } }
+
+fn centered(mut px: [u32], f: Frame, s: str, x: f32, y: f32, size: f32, c: Ink) {
+    text(mut px, f, timer_widget.assets.LABEL, s, x - text_width(timer_widget.assets.LABEL, s, size) / 2.0, y, size, c)
+}
+
+/// One of the options icon's two lines, with its knob `knob` right of the middle. The line stops at
+/// the knob, so a see-through color doesn't darken where they meet.
+fn slider(mut px: [u32], f: Frame, x: f32, y: f32, knob: f32, c: Ink) {
+    round_rect(mut px, f, timer_widget.Rect { x: x - 8.0, y: y - 1.0, w: knob + 5.0, h: 2.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + knob + 3.0, y: y - 1.0, w: 5.0 - knob, h: 2.0 }, 0.0, c)
+    circle(mut px, f, x + knob, y, 3.0, c)
+}
+
+fn option_row(mut px: [u32], f: Frame, v: timer_widget.View, row: u64) {
+    let o = v.options
+    let y = timer_widget.ROW_Y + timer_widget.ROW_H * row.to_f32()
+    let x = timer_widget.VALUE_X
+    let c = if o.applies(row) { BLACK } else { BLACK.with(0.35) }
+    text(mut px, f, timer_widget.assets.LABEL, timer_widget.option_label(row), 66.0, y + 7.5, 21.0, c)
+    let control = timer_widget.HIT_LESS + 2 * row.to_u32()
+    let less = v.hover == control
+    let more = v.hover == control + 1
+    if timer_widget.is_switch(row) {
+        let track = timer_widget.Rect { x: x - 25.0, y: y - 13.0, w: 50.0, h: 26.0 }
+        if o.is_on(row) {
+            round_rect(mut px, f, track, 13.0, c)
+            circle(mut px, f, x + 12.0, y, 9.0, LCD)
+        } else {
+            round_border(mut px, f, track, 13.0, 2.5, c)
+            circle(mut px, f, x - 12.0, y, 7.0, c)
+        }
+        return
+    }
+    centered(mut px, f, o.value(row), x, y + 7.5, 21.0, c)
+    if less && o.applies(row) { circle(mut px, f, x - 60.0, y, 16.0, BLACK.with(0.12)) }
+    if more && o.applies(row) { circle(mut px, f, x + 60.0, y, 16.0, BLACK.with(0.12)) }
+    round_rect(mut px, f, timer_widget.Rect { x: x - 67.0, y: y - 1.5, w: 14.0, h: 3.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 53.0, y: y - 1.5, w: 14.0, h: 3.0 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 58.5, y: y - 7.0, w: 3.0, h: 5.5 }, 0.0, c)
+    round_rect(mut px, f, timer_widget.Rect { x: x + 58.5, y: y + 1.5, w: 3.0, h: 5.5 }, 0.0, c)
+}
+
+fn icon(mut px: [u32], f: Frame, x: f32, c: Ink) {
+    let r = timer_widget.Rect { x: x - 11.0, y: timer_widget.ICON_Y - 11.0, w: 22.0, h: 22.0 }
+    round_border(mut px, f, r, 11.0, 2.0, c)
+}
+
+/// Filled dots for finished sessions, then dotted rings up to `goal`.
+fn sessions(mut px: [u32], f: Frame, finished: u32, goal: u32) {
+    let done = std.num.min(finished, 18)
+    let all = std.num.max(done, goal)
+    for i in 0u32..all {
+        let x = DISPLAY_CENTER_X + (i.to_f32() - (all.to_f32() - 1.0) / 2.0) * 21.7
+        if i < done {
+            circle(mut px, f, x, 260.0, 8.0, BLACK)
+        } else {
+            for k in 0u32..8 {
+                let (sin, cos) = std.f32.sin_cos(k.to_f32() * 0.7853982)
+                circle(mut px, f, x + 7.2 * cos, 260.0 + 7.2 * sin, 1.1, BLACK)
+            }
+        }
+    }
+}
+
+fn button(mut px: [u32], f: Frame, i: u64, front: f32, shadow: f32, hover: bool) {
+    let r = timer_widget.button_rect(i)
+    let start = i == 6
+    let light: f32 = if hover { 1.05 } else { 1.0 }
+    let dark = (if start { START_EDGE_DARK } else { EDGE_DARK }).lit(light)
+    let mid = (if start { START_EDGE_MID } else { EDGE_MID }).lit(light)
+    round_rect(mut px, f, timer_widget.Rect { y: r.y + shadow, ..r }, 46.5, BLACK.with(0.25))
+    paint(mut px, f, r, { x, y =>
+        let from_side = (0.5 - std.f32.abs((x - r.x) / r.w - 0.5)) / 0.08
+        mix(dark, mid, clamp01(from_side)).with(cover(f, timer_widget.round_rect_distance(r, 46.5, x, y)))
+    })
+    round_rect(mut px, f, timer_widget.Rect { y: r.y + front, ..r }, 46.5, (if start { START_CAP } else { CAP }).lit(light))
+    let label = timer_widget.button_label(i)
+    let size: f32 = if start { 24.0 } else { 20.0 }
+    let x = r.x + (r.w - text_width(timer_widget.assets.LABEL, label, size)) / 2.0
+    // Capitals are 0.714 em tall.
+    let y = r.y + front + r.h / 2.0 + size * 0.357
+    text(mut px, f, timer_widget.assets.LABEL, label, x, y, size, (if start { START_TEXT } else { CAP_TEXT }).lit(light))
+}
