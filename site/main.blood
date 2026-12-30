@@ -157,9 +157,18 @@ fn releases() -> Vec<Release> {
             date: "2026-12-30"
             day: "30 December 2026"
             changes: [
-                "First version: a countdown, stopwatch and clock in one small window."
-                "Dots that count the sessions you finish each day."
-                "Options for sessions, sound and volume."
+                "Rewritten as a native Linux app in Blood. It was an Electron app before."
+                "First public version, as a .deb and a .tar.gz."
+                "New: options for sessions, sound and volume, and a ? that explains the dots."
+            ]
+        }
+        Release {
+            version: "0.0.1-alpha"
+            date: "2025-11-12"
+            day: "12 November 2025"
+            changes: [
+                "The first working timer, made with Electron and React. It was never published."
+                "A countdown, stopwatch and clock, with sounds and dots for finished sessions."
             ]
         }
     ]
