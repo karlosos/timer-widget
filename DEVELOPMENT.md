@@ -8,7 +8,6 @@ The timer is one [Blood](https://github.com/anomalyco/blood) program with two bu
 | `site/` | The website, [kitchen-timer.dzialowski.eu](https://kitchen-timer.dzialowski.eu) |
 | `icon/` | The app icon and the Blender script that renders it |
 | `docs/` | The README's picture and the script that draws it |
-| `app/` | The earlier Electron version. Its sounds are still used |
 
 ## Getting started
 
@@ -23,7 +22,7 @@ You will need:
 1. Run the app with `native/timer_widget`.
 1. Serve the website with `cd site && blood run -- serve 8080` and open http://localhost:8080.
 
-`native/build.sh` builds the app, the WebAssembly preview, the `.deb` and `.tar.gz` downloads, and the website, in that order. The downloads are not in git, so run it before building the website from a fresh checkout.
+`native/build.sh` builds the app, the WebAssembly preview, the `.deb` and `.tar.gz` downloads, and the website, in that order. The preview and the downloads are not in git, so run it before building the website from a fresh checkout.
 
 ## Commands
 
@@ -57,6 +56,7 @@ The two pictures come from the WebAssembly build, so run `native/build.sh` first
 | `main.blood`, `x11.blood` | The desktop app: window, input and sounds |
 | `sessions.blood`, `settings.blood` | Save the finished sessions and the options |
 | `web.blood` | The functions `site/static/preview.js` calls in the browser |
+| `sounds/`, `fonts/` | The button and alarm sounds, and DSEG, the font on the display |
 | `assets.blood` | Letters, sounds and icon. Generated, so don't edit it |
 
 The display can only show characters that are in `assets.blood`. If you change its text, add any new characters to `tools/gen_assets.py` and run it. A test fails if one is missing.
@@ -88,6 +88,10 @@ native/build.sh
 
 - `NETLIFY_AUTH_TOKEN`: a personal access token from your Netlify user settings. Deploys stop when it expires.
 - `NETLIFY_SITE_ID`: the Project ID from the Netlify project's configuration
+
+## The Electron version
+
+The timer was an Electron app until 0.1.0. Its code is in the history: `git checkout f5b14cf` shows its last version.
 
 ## Ideas
 

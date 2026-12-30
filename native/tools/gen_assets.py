@@ -9,9 +9,10 @@ import struct
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-FONTS = ROOT / "app/public/fonts/DSEG7-Classic"
-SOUNDS = ROOT / "app/assets/sounds"
+NATIVE = pathlib.Path(__file__).resolve().parents[1]
+ICON = NATIVE.parent / "icon/icon.png"
+FONTS = NATIVE / "fonts"
+SOUNDS = NATIVE / "sounds"
 LABEL_FONT = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
 CURVE_STEPS = 6
 ICON_SIZE = 64
@@ -135,7 +136,7 @@ def main():
     for fid, (name, path, chars) in enumerate(wanted):
         f = Font(path)
         print(name, "upm", f.upm, "ascent", f.ascent, "descent", f.descent)
-        consts.append(f"pub const {name}: u8 = {fid}\npub const {name}_UPM: f32 = {f.upm}.0")
+        consts.append(f"pub const {name}: u8 = {fid}")
         for ch in chars:
             g = f.cmap[ord(ch)]
             start = len(points)
@@ -155,12 +156,12 @@ def main():
     out += [f"pub const OUTLINES: [i32; {len(points)}] = [", ",\n".join(lines), "]", ""]
     for name, file in (("PUSH_OGG", "push-down"), ("RELEASE_OGG", "release"), ("ALARM_OGG", "alarm")):
         b = base64.b64encode((SOUNDS / f"{file}.ogg").read_bytes()).decode()
-        out += [f"/// `app/assets/sounds/{file}.ogg`, in Base64.", f'pub const {name}: str = "{b}"', ""]
+        out += [f"/// `sounds/{file}.ogg`, in Base64.", f'pub const {name}: str = "{b}"', ""]
     size = f"{ICON_SIZE}x{ICON_SIZE}"
-    rgba = subprocess.run(["convert", ROOT / "icon/icon.png", "-resize", size, "-depth", "8", "RGBA:-"], check=True, capture_output=True).stdout
+    rgba = subprocess.run(["convert", ICON, "-resize", size, "-depth", "8", "RGBA:-"], check=True, capture_output=True).stdout
     out += [f"pub const ICON_SIZE: u64 = {ICON_SIZE}", "/// `icon/icon.png` as straight-alpha RGBA bytes, in Base64."]
     out += [f'pub const ICON_RGBA: str = "{base64.b64encode(rgba).decode()}"', ""]
-    dest = pathlib.Path(__file__).resolve().parents[1] / "assets.blood"
+    dest = NATIVE / "assets.blood"
     dest.write_text("\n".join(out))
     print(dest, dest.stat().st_size, "bytes")
 
