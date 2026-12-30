@@ -10,7 +10,7 @@ import sys
 import bpy
 
 HERE = pathlib.Path(__file__).resolve().parent
-FONT = HERE.parent / "app/public/fonts/DSEG7-Classic/DSEG7Classic-Bold.ttf"
+FONT = HERE.parent / "native/fonts/DSEG7Classic-Bold.ttf"
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SIZE = int(args[0]) if args else 1024
 SAMPLES = int(args[1]) if len(args) > 1 else 192
