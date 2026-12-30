@@ -12,7 +12,7 @@ const NEEDS: str = "Needs a 64-bit Intel or AMD processor from about 2013 or new
 const AUTHOR_URL: str = "https://www.dzialowski.eu/"
 const SOURCE: str = "https://github.com/karlosos/timer-widget"
 /// The version in `native/package.blood`; the build stops when its downloads are missing.
-const VERSION: str = "0.1.0"
+const VERSION: str = "0.1.1"
 const DOWNLOADS: str = "static/downloads"
 
 /// A drawn button's place in the widget's 521 by 580 design space: `button_rect` and `hit` in
@@ -140,6 +140,36 @@ fn questions() -> Vec<Question> {
 
 fn question_item(q: Question) -> html.Html { html"<li><h3>${q.ask}</h3><p>${q.answer}</p></li>" }
 
+/// A version of the app and what changed in it. `date` is ISO, `day` is the same date to read.
+struct Release { version: str, date: str, day: str, changes: Vec<str> }
+
+/// Newest first.
+fn releases() -> Vec<Release> {
+    [
+        Release {
+            version: "0.1.1"
+            date: "2026-12-30"
+            day: "30 December 2026"
+            changes: ["Fixed: on a quick press, a button's click and unclick sounds ran into one. Now there is a short pause between them."]
+        }
+        Release {
+            version: "0.1.0"
+            date: "2026-12-30"
+            day: "30 December 2026"
+            changes: [
+                "First version: a countdown, stopwatch and clock in one small window."
+                "Dots that count the sessions you finish each day."
+                "Options for sessions, sound and volume."
+            ]
+        }
+    ]
+}
+
+fn release_item(r: Release) -> html.Html {
+    let changes = html.each(r.changes, { c => html"<li>$c</li>" })
+    html"<li><h3>Version ${r.version}</h3><time datetime=\"${r.date}\">${r.day}</time><ul>$changes</ul></li>"
+}
+
 struct Download { file: str, name: str, about: str, bytes: u64 }
 
 fn downloads() -> Vec<Download> {
@@ -238,6 +268,9 @@ fn sitemap(origin: str) -> str {
     """
 }
 
+/// Netlify's redirects: an address for the newest .deb that stays the same between versions.
+fn redirects(files: [Download]) -> str { "/download/deb /downloads/${files[0].file} 302\n" }
+
 fn robots(origin: str) -> str {
     let out = "# Search engines and AI assistants are welcome\nUser-agent: *\nAllow: /\n"
     if !origin.is_empty() { out.push("\nSitemap: $origin/sitemap.xml\n") }
@@ -253,6 +286,11 @@ fn llms(origin: str, files: [Download]) -> str {
     out.push("\n## Downloads\n\n")
     let base = if origin.is_empty() { "" } else { "$origin/" }
     for d in files { out.push("- [${d.name}](${base}downloads/${d.file}): ${d.about}\n") }
+    out.push("\n## Changelog\n")
+    for r in releases() {
+        out.push("\n### ${r.version} (${r.date})\n\n")
+        for c in r.changes { out.push("- $c\n") }
+    }
     out.push("\n## Questions\n")
     for q in questions() { out.push("\n### ${q.ask}\n\n${q.answer}\n") }
     out.push("\n## Links\n\n- [Source code]($SOURCE)\n- [Built by Karol Działowski (@karlosos)]($AUTHOR_URL)\n")
@@ -278,6 +316,7 @@ fn page(origin: str, files: [Download]) -> html.Html fails { html.Error } {
     let session = digits("0:25", "00", "▼")
     let address = address_tags(origin, files)?
     let cards = html.each(files, download_card)?
+    let changelog = html.each(releases(), release_item)
     let links = html.Html.concat([
         link_item("Source code on GitHub", SOURCE, "")?
         link_item("Report a problem", "$SOURCE/issues", "")?
@@ -312,7 +351,7 @@ $address
 <body>
 <header class="wrap">
 <a class="brand" href="#top"><img src="icon-64.png" srcset="icon-64.png 1x, icon-256.png 2x" alt="" width="36" height="36">Timer Widget</a>
-<nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a class="pill" href="#downloads">Download</a></nav>
+<nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a href="#changelog">Changelog</a><a class="pill" href="#downloads">Download</a></nav>
 </header>
 <main id="top">
 <section class="hero wrap">
@@ -345,6 +384,10 @@ $buttons
 <h2>Download version $VERSION.</h2>
 <ul class="cards two">$cards</ul>
 <p class="note">$NEEDS <a href="downloads/SHA256SUMS">SHA-256 checksums</a></p>
+</section>
+<section id="changelog" class="wrap split">
+<h2>Changelog.</h2>
+<ul class="answers releases">$changelog</ul>
 </section>
 <section id="questions" class="wrap split">
 <h2>Questions and answers.</h2>
@@ -379,6 +422,7 @@ fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, html.Err
     std.sys.write_text(std.path.join(DIST, "index.html"), page(ORIGIN, files.view_of())?.as_str())?
     std.sys.write_text(std.path.join(DIST, "llms.txt"), llms(ORIGIN, files.view_of()))?
     std.sys.write_text(std.path.join(DIST, "robots.txt"), robots(ORIGIN))?
+    std.sys.write_text(std.path.join(DIST, "_redirects"), redirects(files.view_of()))?
     if ORIGIN.is_empty() {
         std.sys.Stdio.eprintln("timer-site: ORIGIN is empty, so there is no canonical link, share picture or sitemap")
     } else {
@@ -456,6 +500,17 @@ test "tags with a full address appear only once the address is known" {
     assert out.contains("\"@type\":\"SoftwareApplication\"")
     assert robots("https://example.com").contains("Sitemap: https://example.com/sitemap.xml")
     assert sitemap("https://example.com").starts_with("<?xml")
+}
+
+test "the changelog starts with this version" {
+    assert releases()[0].version == VERSION
+    let out = page("", downloads().view_of())?.into_str()
+    let text = llms("", downloads().view_of())
+    for r in releases() { assert out.contains("Version ${r.version}</h3>") && text.contains("### ${r.version} (${r.date})") }
+}
+
+test "the fixed download address leads to the .deb" {
+    assert redirects(downloads().view_of()) == "/download/deb /downloads/timer-widget_${VERSION}_amd64.deb 302\n"
 }
 
 test "the Markdown version has every answer and download" {

@@ -9,7 +9,8 @@
 <div align="center">
 
 [![Try it in your browser](https://img.shields.io/badge/try_it-in_your_browser-d2460b?style=flat-square&logo=googlechrome&logoColor=white)](https://kitchen-timer.dzialowski.eu)
-[![Built with Blood](https://img.shields.io/badge/built_with-Blood-d2460b?style=flat-square)](https://github.com/anomalyco/blood)
+[![Download the Linux .deb](https://img.shields.io/badge/download-Linux_.deb-d2460b?style=flat-square&logo=debian&logoColor=white)](https://kitchen-timer.dzialowski.eu/download/deb)
+[![Built with Blood](https://img.shields.io/badge/built_with-Blood-dc1f3a?style=flat-square)](https://blood-lang.org)
 [![Site](https://github.com/karlosos/timer-widget/actions/workflows/site.yml/badge.svg?branch=master)](https://github.com/karlosos/timer-widget/actions/workflows/site.yml)
 
 </div>

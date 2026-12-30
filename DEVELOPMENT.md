@@ -63,7 +63,7 @@ The display can only show characters that are in `assets.blood`. If you change i
 
 ## How the website works
 
-`site/main.blood` writes the page, `sitemap.xml`, `robots.txt` and `llms.txt` to `site/dist`. Styles, images and scripts are in `site/static`. `preview.js` runs the timer you can click, and `demos.js` animates the other displays while they are on screen, unless the visitor asked for reduced motion. The public address is `ORIGIN` in `site/main.blood`.
+`site/main.blood` writes the page, `_redirects` (Netlify sends `/download/deb` to the newest `.deb`), `sitemap.xml`, `robots.txt` and `llms.txt` to `site/dist`. Styles, images and scripts are in `site/static`. `preview.js` runs the timer you can click, and `demos.js` animates the other displays while they are on screen, unless the visitor asked for reduced motion. The public address is `ORIGIN` in `site/main.blood`.
 
 ## Icon
 
@@ -79,6 +79,7 @@ native/build.sh
 ## Releasing
 
 1. Change the version in both `native/package.blood` and `site/main.blood`.
+1. Describe what changed at the top of `releases()` in `site/main.blood`, which is the changelog on the website. A test fails if the version there is different.
 1. Merge to `master`. The website is published with the new downloads.
 
 ## Deployment
