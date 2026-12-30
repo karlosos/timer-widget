@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Timer Widget
+Comment=Countdown, stopwatch and clock
+Exec=timer-widget
+Icon=timer-widget
+Categories=Utility;Clock;
+StartupWMClass=Timer-widget

@@ -75,3 +75,10 @@ test "random clicks at random times never trap" {
         if i % 100 == 0 { view(mut px.items.slice_mut(0, f.len()), f, v) }
     }
 }
+
+test "the help fits the display and every character has a glyph" {
+    for s in timer_widget.HELP {
+        assert text_width(timer_widget.assets.LABEL, s, 23.0) < 410.0
+        for i in 0..s.len() { assert find_glyph(timer_widget.assets.LABEL, s.byte(i)).is_some() }
+    }
+}

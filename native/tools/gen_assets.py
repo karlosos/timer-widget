@@ -15,6 +15,8 @@ SOUNDS = ROOT / "app/assets/sounds"
 LABEL_FONT = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
 CURVE_STEPS = 6
 ICON_SIZE = 64
+# The characters of `HELP` in widget.blood.
+HELP = "Each dot is a finished countdown of 15 minutes or more. They clear every day."
 
 
 class Font:
@@ -126,7 +128,7 @@ def main():
     wanted = [
         ("LCD", FONTS / "DSEG7Classic-Bold.ttf", "0123456789:"),
         ("GHOST", FONTS / "DSEG7Classic-Regular.ttf", "8:"),
-        ("LABEL", LABEL_FONT, "".join(sorted(set("1 H5 M1 M5 SCUSTOMRESETST/SP")))),
+        ("LABEL", LABEL_FONT, "".join(sorted(set("1 H5 M1 M5 SCUSTOMRESETST/SP?" + HELP)))),
     ]
     points, glyphs, consts = [], [], []
     for fid, (name, path, chars) in enumerate(wanted):

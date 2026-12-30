@@ -134,3 +134,35 @@ test "caps settle at rest" {
     let _ = w.pointer_leave(T0 + 300)
     assert w.view(T0 + 900, Hms {}, 0).front[0] == -4.0
 }
+
+fn click_help(mut w: Widget, now: i64) -> u32 {
+    let _ = w.pointer_down(HELP_X, ICON_Y, now)
+    w.pointer_up(HELP_X, ICON_Y, now)
+}
+
+test "the question mark explains the dots without touching the timer" {
+    let w = Widget {}
+    let _ = press(mut w, 6, T0, 0)
+    assert click_help(mut w, T0 + 1_000) == 0
+    let v = w.view(T0 + 2_000, Hms {}, 0)
+    assert v.help && !v.lit && !v.blink
+    assert v.time == Hms { s: 2 }
+    let _ = click_help(mut w, T0 + 3_000)
+    assert w.view(T0 + 3_000, Hms {}, 0).lit
+    // Also right after a long press.
+    let _ = press(mut w, 6, T0 + 4_000, 1_000)
+    let _ = click_help(mut w, T0 + 6_000)
+    assert w.help
+}
+
+test "a button or the alarm closes the help" {
+    let w = Widget {}
+    let _ = click_help(mut w, T0)
+    let _ = press(mut w, 3, T0, 0)
+    assert !w.help
+    assert shown(w, T0) == Hms { s: 5 }
+    let _ = press(mut w, 6, T0, 0)
+    let _ = click_help(mut w, T0 + 1_000)
+    assert w.tick(T0 + 5_000) == FX_ALARM
+    assert !w.help
+}

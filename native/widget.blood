@@ -25,6 +25,7 @@ pub const HIT_MINIMIZE: u32 = 7
 pub const HIT_CLOSE: u32 = 8
 pub const HIT_BODY: u32 = 9
 pub const HIT_NONE: u32 = 10
+pub const HIT_HELP: u32 = 11
 
 const LONG_PRESS_MS: i64 = 1000
 const MIN_SESSION_MINUTES: i64 = 15
@@ -185,6 +186,10 @@ pub fn round_rect_distance(r: Rect, radius: f32, x: f32, y: f32) -> f32 {
     std.f32.sqrt(ox * ox + oy * oy) + (if inner < 0.0 { inner } else { 0.0 }) - radius
 }
 
+/// What the session dots mean, shown in place of the digits.
+pub const HELP: [str; 3] = ["Each dot is a finished countdown", "of 15 minutes or more.", "They clear every day."]
+
+pub const HELP_X: f32 = 93.0
 pub const MINIMIZE_X: f32 = 396.0
 pub const CLOSE_X: f32 = 428.0
 pub const ICON_Y: f32 = 19.0
@@ -194,6 +199,7 @@ pub fn hit(x: f32, y: f32) -> u32 {
         if round_rect_distance(button_rect(i), 46.5, x, y) <= 0.0 { return i.to_u32() }
     }
     if std.f32.abs(y - ICON_Y) <= 12.0 {
+        if std.f32.abs(x - HELP_X) <= 12.0 { return HIT_HELP }
         if std.f32.abs(x - MINIMIZE_X) <= 12.0 { return HIT_MINIMIZE }
         if std.f32.abs(x - CLOSE_X) <= 12.0 { return HIT_CLOSE }
     }
@@ -207,6 +213,8 @@ pub struct Widget {
     pub stopwatch: Stopwatch = Stopwatch {}
     pub countdown: Countdown = Countdown {}
     pub finished: Hms = Hms {}
+    /// The display explains the session dots until the next click.
+    pub help: bool = false
     /// While ringing, the display blinks and the alarm repeats. ST/SP or RESET ends it early.
     pub ringing: bool = false
     pub ring_ends: i64 = 0
@@ -233,6 +241,7 @@ pub fn Widget.tick(mut w: Widget, now: i64) -> u32 {
         w.countdown = Countdown {}
         w.mode = MODE_STOPWATCH
         w.ringing = true
+        w.help = false
         w.ring_ends = now + RING_MS
         w.next_ring = now
         if t.h * 60 + t.m >= MIN_SESSION_MINUTES { fx |= FX_SESSION }
@@ -251,6 +260,7 @@ pub fn Widget.tick(mut w: Widget, now: i64) -> u32 {
 }
 
 fn Widget.long_start(mut w: Widget, now: i64) {
+    w.help = false
     w.mode = if w.mode != MODE_CLOCK { MODE_CLOCK }
         else if w.countdown.remaining(now) < 1000 { MODE_STOPWATCH }
         else { MODE_COUNTDOWN }
@@ -299,7 +309,7 @@ pub fn Widget.pointer_up(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
     if h != w.hover || h == HIT_NONE { return fx }
     if h == HIT_CLOSE { return fx | FX_CLOSE }
     if h == HIT_MINIMIZE { return fx | FX_MINIMIZE }
-    if !w.was_long { fx |= w.click(h, now) }
+    if h == HIT_HELP || !w.was_long { fx |= w.click(h, now) }
     fx
 }
 
@@ -309,8 +319,10 @@ pub fn Widget.pointer_cancel(mut w: Widget, now: i64) {
     let _ = w.pointer_leave(now)
 }
 
-/// Runs a button's short-press action.
+/// Runs a button's short-press action, or toggles the help for `HIT_HELP`.
 pub fn Widget.click(mut w: Widget, button: u32, now: i64) -> u32 {
+    w.help = button == HIT_HELP && !w.help
+    if button == HIT_HELP { return 0 }
     let hush = w.ringing && (button == START || button == RESET)
     if hush {
         w.ringing = false
@@ -370,6 +382,7 @@ pub struct View {
     /// The digits show; off for half of every second while ringing.
     pub lit: bool
     pub blink: bool
+    pub help: bool
     pub up: bool
     pub sessions: u32
     pub hover: u32
@@ -391,13 +404,13 @@ pub fn Widget.view(w: Widget, now: i64, clock: Hms, sessions: u32) -> View {
         _ => clock.to_ms()
     }
     // The arrow stays lit while paused, and shows for half of every running second.
-    let blink = match w.mode {
+    let blink = !w.help && match w.mode {
         MODE_STOPWATCH => !w.stopwatch.running || ms % 1000 <= 500
         MODE_COUNTDOWN => !w.countdown.running || ms % 1000 >= 500
         _ => false
     }
-    let lit = !w.ringing || w.mode != MODE_STOPWATCH || ms % 1000 <= 500
-    View { time: Hms.from_ms(ms), lit, blink, up: w.mode == MODE_STOPWATCH, sessions, hover: w.hover, front, shadow }
+    let lit = !w.help && (!w.ringing || w.mode != MODE_STOPWATCH || ms % 1000 <= 500)
+    View { time: Hms.from_ms(ms), lit, blink, help: w.help, up: w.mode == MODE_STOPWATCH, sessions, hover: w.hover, front, shadow }
 }
 
 /// How long the host may sleep before the next tick, in milliseconds.
