@@ -37,7 +37,7 @@ const LONG_PRESS_MS: i64 = 1000
 /// run into one.
 const CLICK_GAP_MS: i64 = 150
 const RING_MS: i64 = 60000
-/// The alarm sound lasts 2.7 seconds.
+/// The alarm sound beeps once a second and lasts 2.7 seconds, so whole seconds keep its rhythm.
 const RING_EVERY_MS: i64 = 3000
 
 pub const PANEL_NONE: u32 = 0
@@ -369,7 +369,8 @@ pub fn Widget.tick(mut w: Widget, now: i64) -> u32 {
     }
     if w.ringing && now >= w.ring_ends { w.ringing = false }
     if w.ringing && now >= w.next_ring {
-        w.next_ring = now + RING_EVERY_MS
+        // Counts from when this ring was due, not from now, or every late tick would shift the rhythm.
+        while w.next_ring <= now { w.next_ring += RING_EVERY_MS }
         fx |= FX_ALARM
     }
     if w.holding && now - w.pressed_at >= LONG_PRESS_MS {
@@ -436,7 +437,8 @@ pub fn Widget.pointer_up(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
     w.pressed = HIT_NONE
     w.holding = false
     w.settle(now)
-    if w.hover < HIT_MINIMIZE {
+    // A button that clicked down clicks back up, wherever the pointer lets go.
+    if h < HIT_MINIMIZE {
         let due = w.pressed_at + CLICK_GAP_MS
         if now >= due { fx |= FX_RELEASE } else { w.release_due = due }
     }
@@ -567,6 +569,12 @@ pub fn Widget.view(w: Widget, now: i64, clock: Hms, sessions: u32) -> View {
 
 /// How long the host may sleep before the next tick, in milliseconds.
 pub fn Widget.wait_ms(w: Widget, now: i64) -> i64 {
+    let wait = w.idle_ms(now)
+    // Wakes up right when the alarm repeats, or its rhythm would stumble.
+    if w.ringing { std.num.clamp(w.next_ring - now, 1, wait) } else { wait }
+}
+
+fn Widget.idle_ms(w: Widget, now: i64) -> i64 {
     if w.release_due != 0 { return std.num.clamp(w.release_due - now, 1, 16) }
     for c in w.caps { if now < c.start + c.length { return 16 } }
     if w.holding || w.stopwatch.running || w.countdown.running { 50 } else { 200 }

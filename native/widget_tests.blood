@@ -84,6 +84,19 @@ test "the alarm repeats and blinks for a minute" {
     assert !b.view(T0 + 700, Hms {}, 0).lit
 }
 
+test "a late tick does not shift the alarm's rhythm" {
+    let w = ringing()
+    assert w.wait_ms(T0 + 2_990) == 10
+    assert w.tick(T0 + 2_999) == 0
+    assert w.tick(T0 + 3_040) == FX_ALARM
+    assert w.tick(T0 + 5_999) == 0
+    assert w.tick(T0 + 6_000) == FX_ALARM
+    // After a long pause it rings once, back on the beat.
+    assert w.tick(T0 + 16_000) == FX_ALARM
+    assert w.tick(T0 + 17_999) == 0
+    assert w.tick(T0 + 18_000) == FX_ALARM
+}
+
 test "ST/SP silences the alarm and keeps counting; RESET clears both" {
     let w = ringing()
     assert press(mut w, 6, T0 + 2_000, 0) & FX_HUSH != 0
@@ -118,9 +131,12 @@ test "an empty countdown starts the stopwatch" {
 
 test "releasing away from a button does not click it" {
     let w = Widget {}
-    let _ = w.pointer_down(83.0, 372.0, T0)
-    let _ = w.pointer_up(200.0, 160.0, T0 + 50)
+    assert w.pointer_down(83.0, 372.0, T0) == FX_PUSH
+    assert w.pointer_up(200.0, 160.0, T0 + 200) == FX_RELEASE
     assert w.mode == MODE_STOPWATCH
+    // Only a button that was pressed makes the release sound.
+    assert w.pointer_down(-50.0, -50.0, T0 + 1_000) == 0
+    assert w.pointer_up(83.0, 372.0, T0 + 1_200) == 0
 }
 
 test "window controls and drag" {

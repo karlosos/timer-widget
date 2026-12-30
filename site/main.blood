@@ -150,7 +150,12 @@ fn releases() -> Vec<Release> {
             version: "0.1.1"
             date: "2026-12-30"
             day: "30 December 2026"
-            changes: ["Fixed: on a quick press, a button's click and unclick sounds ran into one. Now there is a short pause between them."]
+            changes: [
+                "Fixed: the alarm repeated unevenly. Now it keeps a steady rhythm."
+                "The alarm is louder. You can turn it down in the options."
+                "Fixed: on a quick press, a button's click and unclick sounds ran into one. Now there is a short pause between them."
+                "Fixed: a button made no unclick sound if you let go away from it."
+            ]
         }
         Release {
             version: "0.1.0"
@@ -359,7 +364,10 @@ $address
 </head>
 <body>
 <header class="wrap">
+<div class="title">
 <a class="brand" href="#top"><img src="icon-64.png" srcset="icon-64.png 1x, icon-256.png 2x" alt="" width="36" height="36">Timer Widget</a>
+<span class="by">by <a rel="author" href="$AUTHOR_URL">@karlosos</a></span>
+</div>
 <nav><a href="#modes">Modes</a><a href="#sessions">Sessions</a><a href="#changelog">Changelog</a><a class="pill" href="#downloads">Download</a></nav>
 </header>
 <main id="top">

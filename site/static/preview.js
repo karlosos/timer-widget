@@ -113,7 +113,7 @@ async function startPreview(root) {
     frame = 0;
     if (document.hidden) {
       apply(wasm.tw_tick(widget, Date.now()));
-      timer = window.setTimeout(loop, 500);
+      timer = window.setTimeout(loop, wasm.tw_wait(widget, Date.now()));
       return;
     }
     resize();
@@ -138,10 +138,11 @@ async function startPreview(root) {
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const fx = wasm.tw_down(widget, ...at(e), Date.now());
-    // Only a mouse can drag it: a finger there scrolls the page.
-    if (fx & FX.DRAG && e.pointerType === "mouse") {
-      drag = { x: e.clientX - offset.x, y: e.clientY - offset.y };
+    if (e.pointerType === "mouse") {
+      // Hears the release outside the canvas too, as fingers always do.
       canvas.setPointerCapture(e.pointerId);
+      // Only a mouse can drag it: a finger there scrolls the page.
+      if (fx & FX.DRAG) drag = { x: e.clientX - offset.x, y: e.clientY - offset.y };
     }
     apply(fx);
     wake();
