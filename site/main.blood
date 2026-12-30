@@ -150,7 +150,12 @@ fn releases() -> Vec<Release> {
             version: "0.1.1"
             date: "2026-12-30"
             day: "30 December 2026"
-            changes: ["Fixed: on a quick press, a button's click and unclick sounds ran into one. Now there is a short pause between them."]
+            changes: [
+                "Fixed: the alarm repeated unevenly. Now it keeps a steady rhythm."
+                "The alarm is louder. You can turn it down in the options."
+                "Fixed: on a quick press, a button's click and unclick sounds ran into one. Now there is a short pause between them."
+                "Fixed: a button made no unclick sound if you let go away from it."
+            ]
         }
         Release {
             version: "0.1.0"
