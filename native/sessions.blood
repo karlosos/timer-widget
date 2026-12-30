@@ -1,0 +1,71 @@
+/// The log of finished countdowns, one JSON file keyed by UTC day.
+namespace timer_widget.sessions
+
+@derive(std.Json)
+pub struct Length { pub hours: i64, pub minutes: i64, pub seconds: i64 }
+
+@derive(std.Json)
+pub struct Session { pub datetime: str, pub countdown: Length }
+
+pub struct Log { priv path: str, priv days: Map<str, Vec<Session>> }
+
+fn today() -> str needs { std.sys.Clock } { std.time.format_date(std.time.at_offset(std.sys.Clock.wall(), 0).date) }
+
+/// Reads the log at `path`. A missing file is an empty log; an unreadable one is kept beside it as
+/// `.bad` before it can be overwritten.
+pub fn Log.open(path: str) -> Log needs { std.sys.Fs, std.sys.Stdio } {
+    let days: Map<str, Vec<Session>> = Map.new()
+    if std.sys.Fs.exists(path) ?? false {
+        try {
+            let text = std.sys.Fs.read_text(path)?
+            try { days = std.json.decode<Map<str, Vec<Session>>>(text)? } catch {
+                std.json.Bad { .. } => {
+                    std.sys.Stdio.eprintln("timer-widget: $path is not a session log; moving it to $path.bad")
+                    std.sys.write_text("$path.bad", text)?
+                }
+            }
+        } catch {
+            e => std.sys.Stdio.eprintln("timer-widget: cannot read $path")
+        }
+    }
+    Log { path: path.clone(), days }
+}
+
+pub fn Log.today(l: Log) -> u32 needs { std.sys.Clock } {
+    if l.days.get_view(today()) is .Some(v) { v.len().to_u32() } else { 0 }
+}
+
+pub fn Log.add(mut l: Log, t: timer_widget.Hms) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    let day = today()
+    let list = l.days.lookup(day) ?? []
+    list.push(Session {
+        datetime: std.time.format_rfc3339(std.sys.Clock.wall())
+        countdown: Length { hours: t.h, minutes: t.m, seconds: t.s }
+    })
+    l.days.insert(move day, move list)
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(l.path) ?? ".")?
+        std.sys.write_text(l.path, std.json.encode(l.days))?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("timer-widget: cannot write ${l.path}")
+    }
+}
+
+test "sessions survive a restart" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        let log = Log.open("/data/sessions.json")
+        assert log.today() == 0
+        log.add(timer_widget.Hms { m: 25 })
+        log.add(timer_widget.Hms { h: 2 })
+        let again = Log.open("/data/sessions.json")
+        assert again.today() == 2
+    }
+}
+
+test "a broken log is set aside" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        std.sys.write_text("/sessions.json", "oops")?
+        assert Log.open("/sessions.json").today() == 0
+        assert std.sys.Fs.read_text("/sessions.json.bad")? == "oops"
+    }
+}

@@ -1,0 +1,171 @@
+/// The few Xlib calls the desktop window needs. X structs are passed as arrays of 64-bit words, laid
+/// out as on 64-bit Linux.
+namespace timer_widget.x11
+
+@repr(transparent) @derive(Copy)
+pub struct Display { priv raw: u64 }
+
+@repr(transparent) @derive(Copy)
+pub struct Gc { priv raw: u64 }
+
+@repr(transparent) @derive(Copy)
+pub struct Image { priv raw: u64 }
+
+pub extern service Xlib {
+    fn open_display(name: Option<std.ffi.CStr>) -> Option<Display> = "XOpenDisplay";
+    fn close_display(d: Display) -> i32 = "XCloseDisplay";
+    fn default_screen(d: Display) -> i32 = "XDefaultScreen";
+    fn root(d: Display) -> u64 = "XDefaultRootWindow";
+    fn connection(d: Display) -> i32 = "XConnectionNumber";
+    fn match_visual(d: Display, screen: i32, depth: i32, class: i32, @ptr mut info: [u64]) -> i32 = "XMatchVisualInfo";
+    fn create_colormap(d: Display, window: u64, visual: u64, alloc: i32) -> u64 = "XCreateColormap";
+    fn create_window(d: Display, parent: u64, x: i32, y: i32, w: u32, h: u32, border: u32, depth: i32, class: u32, visual: u64, mask: u64, @ptr attrs: [u64]) -> u64 = "XCreateWindow";
+    fn intern_atom(d: Display, name: std.ffi.CStr, only_if_exists: i32) -> u64 = "XInternAtom";
+    fn change_bytes(d: Display, w: u64, property: u64, kind: u64, format: i32, mode: i32, @ptr data: [u8], n: i32) -> i32 = "XChangeProperty";
+    fn change_words(d: Display, w: u64, property: u64, kind: u64, format: i32, mode: i32, @ptr data: [u64], n: i32) -> i32 = "XChangeProperty";
+    fn map_window(d: Display, w: u64) -> i32 = "XMapWindow";
+    fn create_gc(d: Display, w: u64, mask: u64, values: u64) -> Gc = "XCreateGC";
+    fn create_image(d: Display, visual: u64, depth: u32, format: i32, offset: i32, @ptr data: [u32], w: u32, h: u32, pad: i32, stride: i32) -> Option<Image> = "XCreateImage";
+    fn put_image(d: Display, w: u64, gc: Gc, image: Image, sx: i32, sy: i32, x: i32, y: i32, width: u32, height: u32) -> i32 = "XPutImage";
+    fn free_image(image: Image) -> i32 = "XFree";
+    fn pending(d: Display) -> i32 = "XPending";
+    fn next_event(d: Display, @ptr mut event: [u64]) -> i32 = "XNextEvent";
+    fn send_event(d: Display, w: u64, propagate: i32, mask: i64, @ptr event: [u64]) -> i32 = "XSendEvent";
+    fn ungrab_pointer(d: Display, time: u64) -> i32 = "XUngrabPointer";
+    fn iconify(d: Display, w: u64, screen: i32) -> i32 = "XIconifyWindow";
+    fn flush(d: Display) -> i32 = "XFlush";
+    fn poll(@ptr mut fds: [u64], n: u64, timeout_ms: i32) -> i32 = "poll";
+}
+
+pub struct Window {
+    pub display: Display
+    pub id: u64
+    pub w: u32
+    pub h: u32
+    visual: u64
+    gc: Gc
+    screen: i32
+    delete: u64
+    event: [u64; 24]
+}
+
+pub enum Event {
+    Down { x: i32, y: i32, root_x: i32, root_y: i32 }
+    Up { x: i32, y: i32 }
+    Move { x: i32, y: i32 }
+    Leave
+    Expose
+    Close
+    Other
+}
+
+const ATOM: u64 = 4
+const CARDINAL: u64 = 6
+const STRING: u64 = 31
+const WM_NAME: u64 = 39
+const WM_NORMAL_HINTS: u64 = 40
+const WM_SIZE_HINTS: u64 = 41
+const WM_CLASS: u64 = 67
+
+/// Opens a fixed-size, borderless window with an alpha channel; `.None` without a display or a
+/// 32-bit visual. `icon` is width, height and `0xAARRGGBB` pixels.
+pub fn Window.open(title: str, w: u32, h: u32, icon: [u64]) -> Option<Window> needs { Xlib } {
+    let .Some(d) = Xlib.open_display(.None) else { return .None }
+    let screen = Xlib.default_screen(d)
+    let root = Xlib.root(d)
+    let info: [u64; 8] = [0; 8]
+    if Xlib.match_visual(d, screen, 32, 4, mut info) == 0 {
+        let _ = Xlib.close_display(d)
+        return .None
+    }
+    let visual = info[0]
+    let attrs: [u64; 14] = [0; 14]
+    // Button press and release, pointer motion, leave and exposure.
+    attrs[9] = 1 << 2 | 1 << 3 | 1 << 6 | 1 << 5 | 1 << 15
+    attrs[12] = Xlib.create_colormap(d, root, visual, 0)
+    let mask: u64 = 1 << 1 | 1 << 3 | 1 << 11 | 1 << 13
+    let id = Xlib.create_window(d, root, 0, 0, w, h, 0, 32, 1, visual, mask, attrs)
+    let bytes = std.bytes.of_str(title)
+    let _ = Xlib.change_bytes(d, id, Xlib.intern_atom(d, c"_NET_WM_NAME", 0), Xlib.intern_atom(d, c"UTF8_STRING", 0), 8, 0, bytes, bytes.len().to_i32())
+    let _ = Xlib.change_bytes(d, id, WM_NAME, STRING, 8, 0, bytes, bytes.len().to_i32())
+    let class = std.bytes.of_str("timer-widget\0Timer-widget\0")
+    let _ = Xlib.change_bytes(d, id, WM_CLASS, STRING, 8, 0, class, class.len().to_i32())
+    // No decorations.
+    let motif = Xlib.intern_atom(d, c"_MOTIF_WM_HINTS", 0)
+    let _ = Xlib.change_words(d, id, motif, motif, 32, 0, [2, 0, 0, 0, 0], 5)
+    // The same minimum and maximum size: not resizable.
+    let size: [u64; 18] = [0; 18]
+    size[0] = 1 << 4 | 1 << 5
+    size[5] = w.to_u64()
+    size[6] = h.to_u64()
+    size[7] = w.to_u64()
+    size[8] = h.to_u64()
+    let _ = Xlib.change_words(d, id, WM_NORMAL_HINTS, WM_SIZE_HINTS, 32, 0, size, 18)
+    let _ = Xlib.change_words(d, id, Xlib.intern_atom(d, c"_NET_WM_ICON", 0), CARDINAL, 32, 0, icon, icon.len().to_i32())
+    let delete = Xlib.intern_atom(d, c"WM_DELETE_WINDOW", 0)
+    let _ = Xlib.change_words(d, id, Xlib.intern_atom(d, c"WM_PROTOCOLS", 0), ATOM, 32, 0, [delete], 1)
+    let gc = Xlib.create_gc(d, id, 0, 0)
+    let _ = Xlib.map_window(d, id)
+    .Some(Window { display: d, id, w, h, visual, gc, screen, delete, event: [0; 24] })
+}
+
+pub fn Window.close(w: Window) needs { Xlib } { let _ = Xlib.close_display(w.display) }
+
+/// Shows `w.w * w.h` premultiplied pixels.
+pub fn Window.show(w: Window, px: [u32]) needs { Xlib } {
+    let .Some(image) = Xlib.create_image(w.display, w.visual, 32, 2, 0, px, w.w, w.h, 32, (w.w * 4).to_i32()) else { return }
+    let _ = Xlib.put_image(w.display, w.id, w.gc, image, 0, 0, 0, 0, w.w, w.h)
+    // Frees the header only; the pixels are ours.
+    let _ = Xlib.free_image(image)
+    let _ = Xlib.flush(w.display)
+}
+
+/// Sleeps until an event arrives or `ms` pass.
+pub fn Window.wait(w: Window, ms: i64) needs { Xlib } {
+    if Xlib.pending(w.display) > 0 { return }
+    // struct pollfd { int fd; short events, revents; } asking for POLLIN.
+    let fds: [u64; 1] = [Xlib.connection(w.display).to_u64() | 1 << 32]
+    let _ = Xlib.poll(mut fds, 1, ms.to_i32())
+}
+
+fn low(word: u64) -> i32 { (word & 0xffff_ffff).to_u32().to_i32() }
+
+fn high(word: u64) -> i32 { (word >> 32).to_u32().to_i32() }
+
+/// The next queued event, or `.None` when there are no more.
+pub fn Window.next(mut w: Window) -> Option<Event> needs { Xlib } {
+    if Xlib.pending(w.display) == 0 { return .None }
+    let _ = Xlib.next_event(w.display, mut w.event)
+    let x = low(w.event[8])
+    let y = high(w.event[8])
+    let left = high(w.event[10]) == 1
+    .Some(match low(w.event[0]) {
+        4 if left => .Down { x, y, root_x: low(w.event[9]), root_y: high(w.event[9]) }
+        5 if left => .Up { x, y }
+        6 => .Move { x, y }
+        8 => .Leave
+        12 => .Expose
+        33 if w.event[7] == w.delete => .Close
+        _ => .Other
+    })
+}
+
+/// Hands the pressed pointer to the window manager to move the window.
+pub fn Window.drag(w: Window, root_x: i32, root_y: i32) needs { Xlib } {
+    let _ = Xlib.ungrab_pointer(w.display, 0)
+    let e: [u64; 24] = [0; 24]
+    e[0] = 33
+    e[4] = w.id
+    e[5] = Xlib.intern_atom(w.display, c"_NET_WM_MOVERESIZE", 0)
+    e[6] = 32
+    e[7] = root_x.to_i64().to_u64()
+    e[8] = root_y.to_i64().to_u64()
+    // Move, with button 1, from an application.
+    e[9] = 8
+    e[10] = 1
+    e[11] = 1
+    let _ = Xlib.send_event(w.display, Xlib.root(w.display), 0, 1 << 19 | 1 << 20, e)
+    let _ = Xlib.flush(w.display)
+}
+
+pub fn Window.minimize(w: Window) needs { Xlib } { let _ = Xlib.iconify(w.display, w.id, w.screen) }

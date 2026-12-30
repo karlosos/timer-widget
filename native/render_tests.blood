@@ -1,0 +1,77 @@
+namespace timer_widget.render
+
+fn alpha(px: [u32], f: Frame, x: u64, y: u64) -> u32 { px[y * f.w + x] >> 24 }
+
+test "frame has the desktop window's size" {
+    let f = Frame.new(0.6)
+    assert f.w == 313
+    assert f.h == 348
+}
+
+test "corners are clear and the body is opaque" {
+    let f = Frame.new(0.6)
+    let px = Vec.filled<u32>(f.len(), 7)
+    base(mut px.items.slice_mut(0, f.len()), f)
+    assert alpha(px.view_of(), f, 0, 0) == 0
+    assert alpha(px.view_of(), f, 312, 347) == 0
+    assert alpha(px.view_of(), f, 156, 170) == 255
+}
+
+test "a glyph's coverage matches a filled box" {
+    // A 2 by 3 pixel box, offset by a quarter pixel.
+    let v = Coverage { w: 6, h: 5, cells: Vec.filled<f32>(30, 0.0) }
+    v.edge(1.25, 1.0, 1.25, 4.0)
+    v.edge(3.25, 4.0, 3.25, 1.0)
+    let row = [0.0f32, 0.75, 1.0, 0.25, 0.0]
+    let sum: f32 = 0.0
+    for i in 0u64..5 {
+        sum += v.cells[12 + i]
+        assert std.f32.abs(sum - row[i]) < 0.001
+    }
+}
+
+test "slanted edges keep their area" {
+    // Triangle (1, 1), (9, 1), (1, 5): area 16.
+    let v = Coverage { w: 12, h: 7, cells: Vec.filled<f32>(84, 0.0) }
+    v.edge(1.0, 1.0, 9.0, 1.0)
+    v.edge(9.0, 1.0, 1.0, 5.0)
+    v.edge(1.0, 5.0, 1.0, 1.0)
+    let area: f32 = 0.0
+    for y in 0u64..7 {
+        let sum: f32 = 0.0
+        for x in 0u64..12 {
+            sum += v.cells[y * 12 + x]
+            area += sum
+        }
+    }
+    assert std.f32.abs(std.f32.abs(area) - 16.0) < 0.01
+}
+
+/// A small deterministic generator, so a failure repeats.
+@overflow(wrap)
+fn next(mut seed: u64) -> u64 {
+    seed = seed * 6364136223846793005 + 1442695040888963407
+    seed >> 33
+}
+
+test "random clicks at random times never trap" {
+    let f = Frame.new(0.3)
+    let px = Vec.filled<u32>(f.len(), 0)
+    let w = timer_widget.Widget {}
+    let now: i64 = 1_760_000_000_000
+    let seed: u64 = 7
+    for i in 0u64..3000 {
+        now += (next(mut seed) % 1500).to_i64()
+        if next(mut seed) % 40 == 0 { now += 5_000_000 }
+        let x = (next(mut seed) % 541).to_f32() - 10.0
+        let y = (next(mut seed) % 600).to_f32() - 10.0
+        match next(mut seed) % 5 {
+            0 | 1 => { let _ = w.pointer_down(x, y, now) }
+            2 | 3 => { let _ = w.pointer_up(x, y, now) }
+            _ => { let _ = w.pointer_leave(now) }
+        }
+        let v = w.view(now, timer_widget.Hms { h: 23, m: 59, s: 59 }, (i % 30).to_u32())
+        assert v.time.h >= 0 && v.time.m < 60 && v.time.s < 60
+        if i % 100 == 0 { view(mut px.items.slice_mut(0, f.len()), f, v) }
+    }
+}

@@ -1,0 +1,125 @@
+/// The Linux desktop app: one borderless, transparent X11 window (XWayland on Wayland desktops).
+namespace timer_widget
+
+/// The desktop window is 60% of the design size; `TIMER_SCALE` overrides it.
+const SCALE: f64 = 0.6
+
+fn now_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000 }
+
+fn local_time() -> Hms needs { std.sys.Clock } {
+    let t = std.sys.Clock.wall()
+    let time = std.time.at_offset(t, std.sys.Clock.zone_offset(t) ?? 0).time
+    Hms { h: time.hour.to_i64(), m: time.minute.to_i64(), s: time.second.to_i64() }
+}
+
+fn env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    let v = std.sys.Env.var(name) ?? ""
+    if v.is_empty() { fallback.clone() } else { v }
+}
+
+struct Sounds { push: str, release: str, alarm: str }
+
+/// Unpacks the built-in sounds where a player can read them.
+fn Sounds.unpack(dir: str) -> Sounds needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(dir)?
+    let s = Sounds { push: "$dir/push.ogg", release: "$dir/release.ogg", alarm: "$dir/alarm.ogg" }
+    std.sys.Fs.write(s.push, std.enc.base64_decode_vec(std.bytes.of_str(assets.PUSH_OGG), .Standard)?)?
+    std.sys.Fs.write(s.release, std.enc.base64_decode_vec(std.bytes.of_str(assets.RELEASE_OGG), .Standard)?)?
+    std.sys.Fs.write(s.alarm, std.enc.base64_decode_vec(std.bytes.of_str(assets.ALARM_OGG), .Standard)?)?
+    s
+}
+
+/// Starts playing `path` with whichever player is installed, and returns its process id at once. The
+/// shell exits straight away, so the player is never left as our zombie.
+fn play(path: str) -> Option<u64> needs { std.sys.Process } {
+    let cmd = std.sys.command("sh")
+    cmd.args = [
+        "-c"
+        r"IFS=; if command -v pw-play; then set pw-play $1; elif command -v paplay; then set paplay $1; else set ffplay -nodisp -autoexit $1; fi >/dev/null; $@ >/dev/null 2>&1 </dev/null & echo $!"
+        "sh"
+        path.clone()
+    ]
+    // Sound is optional: a machine without a player stays silent.
+    let out = (try std.sys.Process.run(cmd)).ok()?
+    (try std.num.parse_u64(out.stdout.trim())).ok()
+}
+
+/// The icon in the layout `_NET_WM_ICON` wants: width, height, then `0xAARRGGBB` pixels.
+fn icon() -> Vec<u64> {
+    let out: Vec<u64> = [assets.ICON_SIZE, assets.ICON_SIZE]
+    let rgba = std.enc.base64_decode_vec(std.bytes.of_str(assets.ICON_RGBA), .Standard) ?? []
+    for i in 0..rgba.len() / 4 {
+        let at = 4 * i
+        out.push(rgba[at + 3].to_u64() << 24 | rgba[at].to_u64() << 16 | rgba[at + 1].to_u64() << 8 | rgba[at + 2].to_u64())
+    }
+    out
+}
+
+test "the icon decodes" { assert icon().len() == 2 + 64 * 64 }
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let home = env_or("HOME", ".")
+    let data = env_or("XDG_DATA_HOME", "$home/.local/share")
+    let scale = std.num.clamp(std.num.parse_f64(env_or("TIMER_SCALE", "")) ?? SCALE, 0.3, 3.0).to_f32()
+    let log = sessions.Log.open("$data/timer-widget/sessions.json")
+    let cache = env_or("XDG_CACHE_HOME", "$home/.cache")
+    let sounds = (try Sounds.unpack("$cache/timer-widget")).ok()
+    let f = render.Frame.new(scale)
+    let base = Vec.filled<u32>(f.len(), 0)
+    render.base(mut base.items.slice_mut(0, f.len()), f)
+    let px = base.clone()
+
+    provide { x11.Xlib } {
+        let .Some(win) = x11.Window.open("Timer", f.w.to_u32(), f.h.to_u32(), icon()) else {
+            std.sys.Stdio.eprintln("timer-widget: no X11 display with transparency (is DISPLAY set?)")
+            return 1
+        }
+        defer win.close()
+        let w = Widget {}
+        let shown: Option<View> = .None
+        let alarm: Option<u64> = .None
+        loop {
+            let now = now_ms()
+            let fx = w.tick(now)
+            while win.next() is .Some(event) {
+                match event {
+                    .Down { x, y, root_x, root_y } => {
+                        let down = w.pointer_down(x.to_f32() / scale, y.to_f32() / scale, now)
+                        if down & FX_DRAG != 0 {
+                            w.pointer_cancel(now)
+                            win.drag(root_x, root_y)
+                        }
+                        fx |= down
+                    }
+                    .Up { x, y } => fx |= w.pointer_up(x.to_f32() / scale, y.to_f32() / scale, now)
+                    .Move { x, y } => fx |= w.pointer_move(x.to_f32() / scale, y.to_f32() / scale, now)
+                    .Leave => fx |= w.pointer_leave(now)
+                    .Expose => shown = .None
+                    .Close => fx |= FX_CLOSE
+                    .Other => {}
+                }
+            }
+            if fx & FX_MINIMIZE != 0 { win.minimize() }
+            if fx & FX_SESSION != 0 { log.add(w.finished) }
+            if sounds is .Some(s) {
+                if fx & FX_PUSH != 0 { let _ = play(s.push) }
+                if fx & FX_RELEASE != 0 { let _ = play(s.release) }
+                if fx & FX_ALARM != 0 { alarm = play(s.alarm) }
+            }
+            if (fx & FX_HUSH != 0 || fx & FX_CLOSE != 0 && w.ringing) && alarm is .Some(pid) {
+                // It may have finished by itself.
+                let _ = try std.sys.Process.kill(pid, 15)
+                alarm = .None
+            }
+            if fx & FX_CLOSE != 0 { return 0 }
+            let v = w.view(now, local_time(), log.today())
+            if shown != .Some(v) {
+                for i in 0..f.len() { px[i] = base[i] }
+                render.view(mut px.items.slice_mut(0, f.len()), f, v)
+                win.show(px.view_of())
+                shown = .Some(v)
+            }
+            win.wait(w.wait_ms(now))
+        }
+    }
+}

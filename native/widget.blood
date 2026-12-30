@@ -1,0 +1,407 @@
+/// The timer itself: modes, buttons and animations. Pure code shared by every host; the host passes
+/// in the time (Unix milliseconds) and pointer events and acts on the returned `FX_*` bits.
+namespace timer_widget
+
+/// Design size in points. Hosts scale it (the desktop window is 60%).
+pub const DESIGN_W: f32 = 521.0
+pub const DESIGN_H: f32 = 580.0
+
+pub const FX_PUSH: u32 = 1
+pub const FX_RELEASE: u32 = 2
+pub const FX_ALARM: u32 = 4
+/// A countdown long enough to count finished; `Widget.finished` says how long it was.
+pub const FX_SESSION: u32 = 8
+pub const FX_CLOSE: u32 = 16
+pub const FX_MINIMIZE: u32 = 32
+/// The pointer went down on the body: start moving the window.
+pub const FX_DRAG: u32 = 64
+/// Stop the alarm sound.
+pub const FX_HUSH: u32 = 128
+
+pub const BUTTONS: u64 = 7
+pub const RESET: u32 = 5
+pub const START: u32 = 6
+pub const HIT_MINIMIZE: u32 = 7
+pub const HIT_CLOSE: u32 = 8
+pub const HIT_BODY: u32 = 9
+pub const HIT_NONE: u32 = 10
+
+const LONG_PRESS_MS: i64 = 1000
+const MIN_SESSION_MINUTES: i64 = 15
+const RING_MS: i64 = 60000
+/// The alarm sound lasts 2.7 seconds.
+const RING_EVERY_MS: i64 = 3000
+
+pub const MODE_STOPWATCH: u32 = 0
+pub const MODE_COUNTDOWN: u32 = 1
+pub const MODE_CLOCK: u32 = 2
+
+@repr(C) @derive(Copy, Eq)
+pub struct Hms {
+    pub h: i64 = 0
+    pub m: i64 = 0
+    pub s: i64 = 0
+}
+
+pub fn Hms.from_ms(ms: i64) -> Hms { Hms { h: ms / 3600000, m: ms % 3600000 / 60000, s: ms % 60000 / 1000 } }
+
+pub fn Hms.to_ms(t: Hms) -> i64 { (t.h * 3600 + t.m * 60 + t.s) * 1000 }
+
+/// `running` counts from `started`; `held` is the whole seconds kept over a pause.
+@repr(C) @derive(Copy)
+pub struct Stopwatch {
+    pub running: bool = false
+    pub started: i64 = 0
+    pub held: i64 = 0
+}
+
+pub fn Stopwatch.elapsed(w: Stopwatch, now: i64) -> i64 {
+    if w.running { std.num.max(now - w.started, 0) } else { w.held }
+}
+
+pub fn Stopwatch.toggle(mut w: Stopwatch, now: i64) {
+    if w.running {
+        // Round down to whole seconds, or resuming skips a number when paused late in a second.
+        w.held = w.elapsed(now) / 1000 * 1000
+        w.running = false
+    } else {
+        w.started = now - w.held
+        w.running = true
+    }
+}
+
+/// Set with the time buttons, then `active` from its first start until it ends or is reset.
+@repr(C) @derive(Copy)
+pub struct Countdown {
+    pub active: bool = false
+    pub running: bool = false
+    pub ends: i64 = 0
+    pub left: i64 = 0
+    pub initial: Hms = Hms {}
+}
+
+pub fn Countdown.remaining(c: Countdown, now: i64) -> i64 {
+    if c.running { std.num.max(c.ends - now, 0) } else if c.active { c.left } else { c.initial.to_ms() }
+}
+
+pub fn Countdown.toggle(mut c: Countdown, now: i64) {
+    if c.running {
+        c.left = c.remaining(now)
+        c.running = false
+        return
+    }
+    let left = c.remaining(now)
+    if left > 0 {
+        c.ends = now + left
+        c.active = true
+        c.running = true
+    }
+}
+
+pub fn Countdown.add(mut c: Countdown, t: Hms) {
+    if c.running { return }
+    if c.active {
+        c.left += t.to_ms()
+        return
+    }
+    let i = c.initial
+    c.initial = Hms { h: (i.h + t.h) % 100, m: (i.m + t.m) % 60, s: (i.s + t.s) % 60 }
+}
+
+/// One button cap moving between rest, hover and pressed.
+@repr(C) @derive(Copy)
+pub struct Cap {
+    pub front_from: f32 = -4.0
+    pub front_to: f32 = -4.0
+    pub shadow_from: f32 = 2.0
+    pub shadow_to: f32 = 2.0
+    pub start: i64 = 0
+    pub length: i64 = 0
+}
+
+/// How far a cap's transition has got at `now`; above 1 while the hover curve overshoots.
+fn Cap.progress(c: Cap, now: i64) -> f32 {
+    if c.length <= 0 || now >= c.start + c.length { return 1.0 }
+    let x = std.num.max(now - c.start, 0).to_f32() / c.length.to_f32()
+    if c.length == 34 { bezier(x, 0.25, 0.1, 0.25, 1.0) }
+    else if c.length == 250 { bezier(x, 0.3, 0.7, 0.4, 1.5) }
+    else { bezier(x, 0.3, 0.7, 0.4, 1.0) }
+}
+
+fn Cap.front(c: Cap, now: i64) -> f32 { c.front_from + (c.front_to - c.front_from) * c.progress(now) }
+
+fn Cap.shadow(c: Cap, now: i64) -> f32 { c.shadow_from + (c.shadow_to - c.shadow_from) * c.progress(now) }
+
+fn Cap.go(mut c: Cap, front: f32, shadow: f32, length: i64, now: i64) {
+    if c.front_to == front { return }
+    let f = c.front(now)
+    let s = c.shadow(now)
+    c = Cap { front_from: f, front_to: front, shadow_from: s, shadow_to: shadow, start: now, length: length }
+}
+
+/// CSS `cubic-bezier(x1, y1, x2, y2)` at `x`.
+fn bezier(x: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let lo: f32 = 0.0
+    let hi: f32 = 1.0
+    for _ in 0u64..16 {
+        let mid = (lo + hi) / 2.0
+        if cubic(mid, x1, x2) < x { lo = mid } else { hi = mid }
+    }
+    cubic(lo, y1, y2)
+}
+
+fn cubic(t: f32, a: f32, b: f32) -> f32 {
+    let u = 1.0 - t
+    3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+}
+
+@repr(C) @derive(Copy)
+pub struct Rect { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+pub fn button_rect(i: u64) -> Rect {
+    if i < 4 { return Rect { x: 37.0 + 118.0 * i.to_f32(), y: 326.0, w: 93.0, h: 93.0 } }
+    Rect { x: 37.0 + 118.0 * (i - 4).to_f32(), y: 445.0, w: if i == 6 { 211.0 } else { 93.0 }, h: 93.0 }
+}
+
+pub fn button_label(i: u64) -> str {
+    match i {
+        0 => "1 H"
+        1 => "5 M"
+        2 => "1 M"
+        3 => "5 S"
+        4 => "CUSTOM"
+        5 => "RESET"
+        _ => "ST/SP"
+    }
+}
+
+/// Signed distance from `(x, y)` to a rounded rectangle's edge; negative inside.
+pub fn round_rect_distance(r: Rect, radius: f32, x: f32, y: f32) -> f32 {
+    let qx = std.f32.abs(x - r.x - r.w / 2.0) - r.w / 2.0 + radius
+    let qy = std.f32.abs(y - r.y - r.h / 2.0) - r.h / 2.0 + radius
+    let ox = if qx > 0.0 { qx } else { 0.0 }
+    let oy = if qy > 0.0 { qy } else { 0.0 }
+    let inner = if qx > qy { qx } else { qy }
+    std.f32.sqrt(ox * ox + oy * oy) + (if inner < 0.0 { inner } else { 0.0 }) - radius
+}
+
+pub const MINIMIZE_X: f32 = 396.0
+pub const CLOSE_X: f32 = 428.0
+pub const ICON_Y: f32 = 19.0
+
+pub fn hit(x: f32, y: f32) -> u32 {
+    for i in 0u64..BUTTONS {
+        if round_rect_distance(button_rect(i), 46.5, x, y) <= 0.0 { return i.to_u32() }
+    }
+    if std.f32.abs(y - ICON_Y) <= 12.0 {
+        if std.f32.abs(x - MINIMIZE_X) <= 12.0 { return HIT_MINIMIZE }
+        if std.f32.abs(x - CLOSE_X) <= 12.0 { return HIT_CLOSE }
+    }
+    let body = Rect { x: 0.0, y: 0.0, w: DESIGN_W, h: DESIGN_H }
+    if round_rect_distance(body, 80.0, x, y) <= 0.0 { HIT_BODY } else { HIT_NONE }
+}
+
+@repr(C) @derive(Copy)
+pub struct Widget {
+    pub mode: u32 = MODE_STOPWATCH
+    pub stopwatch: Stopwatch = Stopwatch {}
+    pub countdown: Countdown = Countdown {}
+    pub finished: Hms = Hms {}
+    /// While ringing, the display blinks and the alarm repeats. ST/SP or RESET ends it early.
+    pub ringing: bool = false
+    pub ring_ends: i64 = 0
+    pub next_ring: i64 = 0
+    pub hover: u32 = HIT_NONE
+    pub pressed: u32 = HIT_NONE
+    pub pressed_at: i64 = 0
+    /// Still waiting to become a long press; leaving the button ends the wait.
+    pub holding: bool = false
+    /// The press became a long one, so its release is not a click.
+    pub was_long: bool = false
+    pub caps: [Cap; 7] = [Cap {}, Cap {}, Cap {}, Cap {}, Cap {}, Cap {}, Cap {}]
+}
+
+/// Advances time: turns a finished countdown into a ringing stopwatch, repeats the alarm and fires
+/// a long press.
+pub fn Widget.tick(mut w: Widget, now: i64) -> u32 {
+    let fx: u32 = 0
+    if w.countdown.running && w.countdown.ends <= now {
+        let t = w.countdown.initial
+        w.finished = t
+        // Counts the time since zero, unless a stopwatch was already running.
+        if !w.stopwatch.running { w.stopwatch = Stopwatch { running: true, started: w.countdown.ends } }
+        w.countdown = Countdown {}
+        w.mode = MODE_STOPWATCH
+        w.ringing = true
+        w.ring_ends = now + RING_MS
+        w.next_ring = now
+        if t.h * 60 + t.m >= MIN_SESSION_MINUTES { fx |= FX_SESSION }
+    }
+    if w.ringing && now >= w.ring_ends { w.ringing = false }
+    if w.ringing && now >= w.next_ring {
+        w.next_ring = now + RING_EVERY_MS
+        fx |= FX_ALARM
+    }
+    if w.holding && now - w.pressed_at >= LONG_PRESS_MS {
+        w.holding = false
+        w.was_long = true
+        if w.pressed == START { w.long_start(now) }
+    }
+    fx
+}
+
+fn Widget.long_start(mut w: Widget, now: i64) {
+    w.mode = if w.mode != MODE_CLOCK { MODE_CLOCK }
+        else if w.countdown.remaining(now) < 1000 { MODE_STOPWATCH }
+        else { MODE_COUNTDOWN }
+}
+
+pub fn Widget.pointer_move(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
+    let fx = w.tick(now)
+    let h = hit(x, y)
+    if h != w.pressed { w.holding = false }
+    w.hover = h
+    w.settle(now)
+    fx
+}
+
+pub fn Widget.pointer_leave(mut w: Widget, now: i64) -> u32 {
+    let fx = w.tick(now)
+    w.holding = false
+    w.hover = HIT_NONE
+    w.settle(now)
+    fx
+}
+
+pub fn Widget.pointer_down(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
+    let fx = w.pointer_move(x, y, now)
+    let h = w.hover
+    if h == HIT_BODY { return fx | FX_DRAG }
+    if h == HIT_NONE { return fx }
+    w.pressed = h
+    if h < HIT_MINIMIZE {
+        w.pressed_at = now
+        w.holding = true
+        w.was_long = false
+        fx |= FX_PUSH
+    }
+    w.settle(now)
+    fx
+}
+
+pub fn Widget.pointer_up(mut w: Widget, x: f32, y: f32, now: i64) -> u32 {
+    let fx = w.pointer_move(x, y, now)
+    let h = w.pressed
+    w.pressed = HIT_NONE
+    w.holding = false
+    w.settle(now)
+    if w.hover < HIT_MINIMIZE { fx |= FX_RELEASE }
+    if h != w.hover || h == HIT_NONE { return fx }
+    if h == HIT_CLOSE { return fx | FX_CLOSE }
+    if h == HIT_MINIMIZE { return fx | FX_MINIMIZE }
+    if !w.was_long { fx |= w.click(h, now) }
+    fx
+}
+
+/// Forgets a press the host took over, such as a window move.
+pub fn Widget.pointer_cancel(mut w: Widget, now: i64) {
+    w.pressed = HIT_NONE
+    let _ = w.pointer_leave(now)
+}
+
+/// Runs a button's short-press action.
+pub fn Widget.click(mut w: Widget, button: u32, now: i64) -> u32 {
+    let hush = w.ringing && (button == START || button == RESET)
+    if hush {
+        w.ringing = false
+        // The first press only answers the alarm; the stopwatch keeps counting.
+        if button == START { return FX_HUSH }
+    }
+    match button {
+        0 => w.add_time(Hms { h: 1 }, now)
+        1 => w.add_time(Hms { m: 5 }, now)
+        2 => w.add_time(Hms { m: 1 }, now)
+        3 => w.add_time(Hms { s: 5 }, now)
+        4 => w.mode = if w.mode == MODE_CLOCK { MODE_COUNTDOWN } else { MODE_CLOCK }
+        5 => w.reset()
+        _ => w.start_stop(now)
+    }
+    if hush { FX_HUSH } else { 0 }
+}
+
+fn Widget.add_time(mut w: Widget, t: Hms, now: i64) {
+    if w.mode == MODE_STOPWATCH && w.stopwatch.elapsed(now) < 1000 { w.mode = MODE_COUNTDOWN }
+    if w.mode == MODE_COUNTDOWN { w.countdown.add(t) }
+}
+
+fn Widget.reset(mut w: Widget) {
+    if w.mode == MODE_COUNTDOWN {
+        w.countdown = Countdown {}
+        w.mode = MODE_STOPWATCH
+    } else if w.mode == MODE_STOPWATCH {
+        w.stopwatch = Stopwatch {}
+    }
+}
+
+fn Widget.start_stop(mut w: Widget, now: i64) {
+    if w.mode == MODE_COUNTDOWN {
+        if w.countdown.remaining(now) > 0 {
+            w.countdown.toggle(now)
+            return
+        }
+        w.mode = MODE_STOPWATCH
+    }
+    if w.mode == MODE_STOPWATCH { w.stopwatch.toggle(now) }
+}
+
+fn Widget.settle(mut w: Widget, now: i64) {
+    for i in 0u64..BUTTONS {
+        let b = i.to_u32()
+        if w.hover == b && w.pressed == b { w.caps[i].go(-2.0, 1.0, 34, now) }
+        else if w.hover == b { w.caps[i].go(-6.0, 4.0, 250, now) }
+        else { w.caps[i].go(-4.0, 2.0, 600, now) }
+    }
+}
+
+/// Everything a frame shows. Hosts redraw only when it differs from the last one.
+@derive(Copy, Eq)
+pub struct View {
+    pub time: Hms
+    /// The digits show; off for half of every second while ringing.
+    pub lit: bool
+    pub blink: bool
+    pub up: bool
+    pub sessions: u32
+    pub hover: u32
+    pub front: [f32; 7]
+    pub shadow: [f32; 7]
+}
+
+/// `clock` is the local time of day, and `sessions` how many finished today.
+pub fn Widget.view(w: Widget, now: i64, clock: Hms, sessions: u32) -> View {
+    let front: [f32; 7] = [0.0; 7]
+    let shadow: [f32; 7] = [0.0; 7]
+    for i in 0u64..BUTTONS {
+        front[i] = w.caps[i].front(now)
+        shadow[i] = w.caps[i].shadow(now)
+    }
+    let ms: i64 = match w.mode {
+        MODE_STOPWATCH => w.stopwatch.elapsed(now)
+        MODE_COUNTDOWN => w.countdown.remaining(now)
+        _ => clock.to_ms()
+    }
+    // The arrow stays lit while paused, and shows for half of every running second.
+    let blink = match w.mode {
+        MODE_STOPWATCH => !w.stopwatch.running || ms % 1000 <= 500
+        MODE_COUNTDOWN => !w.countdown.running || ms % 1000 >= 500
+        _ => false
+    }
+    let lit = !w.ringing || w.mode != MODE_STOPWATCH || ms % 1000 <= 500
+    View { time: Hms.from_ms(ms), lit, blink, up: w.mode == MODE_STOPWATCH, sessions, hover: w.hover, front, shadow }
+}
+
+/// How long the host may sleep before the next tick, in milliseconds.
+pub fn Widget.wait_ms(w: Widget, now: i64) -> i64 {
+    for c in w.caps { if now < c.start + c.length { return 16 } }
+    if w.holding || w.stopwatch.running || w.countdown.running { 50 } else { 200 }
+}

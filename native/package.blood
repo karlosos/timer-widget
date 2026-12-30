@@ -1,0 +1,11 @@
+Package {
+    name: "timer_widget"
+    version: "0.1.0"
+    entry: "timer_widget.main"
+    deps: []
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    ffi: Ffi {
+        symbols: ["X*", "poll", "tw_*"]
+        linux: Link { libs: ["X11"] }
+    }
+}
