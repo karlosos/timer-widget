@@ -297,6 +297,15 @@ section[id] {
   background: none;
 }
 
+.answers li + li {
+  margin-top: 24px;
+}
+.answers p {
+  margin-top: 6px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
 .two .card {
   display: flex;
   flex-direction: column;

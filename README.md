@@ -25,7 +25,7 @@ blood run                  # writes the static site to site/dist
 blood run -- serve 8080    # also serves it at http://localhost:8080
 ```
 
-`native/build.sh` refreshes the preview in `site/static/timer/`, packs the downloads into `site/static/downloads/` with `native/package.sh`, and rebuilds the site. The downloads are not in git, so run it before building the site from a fresh checkout. To release a new version, change it in both `native/package.blood` and `site/main.blood`.
+`native/build.sh` refreshes the preview in `site/static/timer/`, packs the downloads into `site/static/downloads/` with `native/package.sh`, and rebuilds the site. The downloads are not in git, so run it before building the site from a fresh checkout. The site's public address is `ORIGIN` in `site/main.blood`; the canonical link, share tags, structured data and `sitemap.xml` use it. The build also writes `robots.txt` and `llms.txt`, the page as Markdown. `site/share_image.sh` redraws the picture shown when the page is shared. To release a new version, change it in both `native/package.blood` and `site/main.blood`.
 
 ## Icon
 
